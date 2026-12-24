@@ -53,6 +53,9 @@
     applyTheme(profile.theme)
     document.body.classList.toggle('reduce-motion', !!(profile.settings && profile.settings.reduceMotion))
     document.body.classList.toggle('kids', !!profile.kids)
+    window.applyAppearance(profile.settings)
+    if (window.reloadServices && window._servicesFor !== profile.id) window.reloadServices()
+    window._servicesFor = profile.id
   }
   window.applyProfileSettings = applyProfileSettings
 
@@ -80,7 +83,10 @@
     try {
       profiles = await api.list()
     } catch (e) {
-      grid.innerHTML = '<div class="profile-msg error">Chyba načítání profilů</div>'
+      grid.innerHTML = '<div class="profile-msg error">Profily se nepodařilo načíst. <button class="btn btn-ghost btn-sm" id="profiles-retry">Zkusit znovu</button></div>'
+      const retry = document.getElementById('profiles-retry')
+      retry.addEventListener('click', renderProfileGrid)
+      if (document.body.classList.contains('kbd')) retry.focus()
       return
     }
 
@@ -126,8 +132,10 @@
     })
 
     if (document.body.classList.contains('kbd')) {
-      const first = grid.querySelector('.profile-card')
-      if (first) first.focus()
+      const activeId = getActiveProfileId()
+      const cards = Array.prototype.slice.call(grid.querySelectorAll('.profile-card'))
+      const start = cards.filter(c => c.dataset.id === activeId)[0] || cards[0]
+      if (start) start.focus()
     }
   }
 
@@ -177,9 +185,24 @@
     if (window.reloadUpcoming) window.reloadUpcoming()
   }
 
+  // Leave the chooser without changing the profile (Back on the remote, Esc, "Zpět").
+  // → false when it isn't open or nobody is chosen yet.
+  window.closeProfileChooser = function () {
+    const chooser = document.getElementById('profile-chooser')
+    if (chooser.classList.contains('hidden') || !hasActiveProfile()) return false
+    chooser.classList.add('hidden')
+    if (window.tvFocusStart) window.tvFocusStart()
+    return true
+  }
+  document.addEventListener('filmbox:online', () => {
+    if (document.getElementById('profiles-retry')) renderProfileGrid()
+    else if (hasActiveProfile()) reloadProfileData()
+  })
+
   // ── Show chooser (navbar profile chip) ──
   window.showProfileChooser = function () {
     const chooser = document.getElementById('profile-chooser')
+    document.getElementById('profile-cancel-btn').hidden = !hasActiveProfile()
     chooser.style.transition = ''
     chooser.style.opacity = '0'
     chooser.classList.remove('hidden')
@@ -246,6 +269,7 @@
 
     document.getElementById('add-profile-btn').addEventListener('click', openAddProfile)
     document.getElementById('profile-add-cancel').addEventListener('click', closeAddProfile)
+    document.getElementById('profile-cancel-btn').addEventListener('click', () => window.closeProfileChooser())
     document.getElementById('profile-add-confirm').addEventListener('click', async () => {
       const name = document.getElementById('new-profile-name').value.trim()
       if (!name) { document.getElementById('new-profile-name').focus(); return }

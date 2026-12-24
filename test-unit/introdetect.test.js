@@ -11,7 +11,7 @@ const http = require('http');
 const det = require('../introdetect');
 
 let ffmpeg = true;
-try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); } catch (e) { ffmpeg = false; }
+try { ffmpeg = /^ffmpeg version/m.test(String(execFileSync('ffmpeg', ['-hide_banner', '-version'], { stdio: ['ignore', 'pipe', 'ignore'] }))); } catch (e) { ffmpeg = false; }
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'filmbox-intro-'));
 const JINGLE = "0.4*sin(2*PI*t*(300+120*floor(mod(t*2\\,8))))+0.25*sin(2*PI*t*(1100+90*floor(mod(t*3\\,5))))";

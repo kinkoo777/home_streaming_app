@@ -8,17 +8,15 @@
     <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
     <link rel="manifest" href="manifest.webmanifest">
-    <link
-      rel="stylesheet"
-      href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
-    />
+    <link rel="stylesheet" href="vendor/fonts.css">
+    <link rel="stylesheet" href="vendor/icons.css">
     <style>
-      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
 
       * { margin: 0; padding: 0; box-sizing: border-box; }
+      button, input { font-family: inherit; }
 
       body {
-        font-family: 'Inter', sans-serif;
+        font-family: 'Sofia Sans', system-ui, sans-serif;
         background: #000;
         color: #fff;
         height: 100vh;
@@ -427,7 +425,7 @@
         width: 18px; height: 18px; margin: -9px 0 0 -9px;
         border-radius: 50%;
         background: #fff;
-        box-shadow: 0 0 0 5px rgba(244,63,94,0.55), 0 4px 14px rgba(0,0,0,0.5);
+        box-shadow: 0 0 0 5px rgba(var(--accent-rgb,255,77,61),0.55), 0 4px 14px rgba(0,0,0,0.5);
         pointer-events: none;
         z-index: 2;
       }
@@ -774,7 +772,7 @@
       .skip-intro.show { display: flex; }
       .skip-intro i { margin-right: 8px; }
       .skip-intro:hover { background: #fff; color: #111; }
-      body.kbd .skip-intro:focus { outline: none; background: #fff; color: #111; box-shadow: 0 0 0 3px #f43f5e; }
+      body.kbd .skip-intro:focus { outline: none; background: #fff; color: #111; box-shadow: 0 0 0 3px var(--accent, #ff4d3d); }
       body.tv .skip-intro { right: 56px; bottom: 170px; font-size: 20px; padding: 16px 28px; }
       @media (max-width: 600px) { .skip-intro { right: 16px; bottom: 120px; font-size: 14px; padding: 10px 16px; } }
 
@@ -800,7 +798,7 @@
       .next-ep-mini .go { background: #fff; color: #111; border: none; border-radius: 10px; padding: 10px 16px; font-weight: 700; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; }
       .next-ep-mini .go i { margin-right: 6px; }
       .next-ep-mini .x { margin-left: 8px; width: 34px; height: 34px; border-radius: 10px; border: none; background: rgba(255,255,255,0.1); color: #fff; cursor: pointer; }
-      body.kbd .next-ep-mini .go:focus, body.kbd .next-ep-mini .x:focus { box-shadow: 0 0 0 3px #f43f5e; }
+      body.kbd .next-ep-mini .go:focus, body.kbd .next-ep-mini .x:focus { box-shadow: 0 0 0 3px var(--accent, #ff4d3d); }
       body.tv .next-ep-mini { right: 56px; bottom: 170px; padding: 14px 14px 14px 22px; }
       body.tv .next-ep-mini .label { font-size: 16px; }
       body.tv .next-ep-mini .label b { font-size: 19px; }
@@ -871,7 +869,7 @@
       #seek-osd span { font-size: 30px; font-weight: 800; margin-top: 6px; font-variant-numeric: tabular-nums; }
       #seek-osd small { font-size: 15px; color: rgba(255,255,255,0.7); margin-top: 4px; font-variant-numeric: tabular-nums; }
       #player-wrap.seek-preview .player-topbar, #player-wrap.seek-preview .player-controls { opacity: 1; }
-      #player-wrap.seek-preview #seek-filled { background: #f43f5e; }
+      #player-wrap.seek-preview #seek-filled { background: var(--accent, #ff4d3d); }
 
       .tv-remote-hints { display: none; margin-left: auto; align-items: center; font-size: 15px; color: rgba(255,255,255,0.75); }
       .tv-remote-hints span { display: inline-flex; align-items: center; margin-left: 22px; white-space: nowrap; }
@@ -906,37 +904,17 @@
       .no-flexgap .player-topbar > * + * { margin-left: 20px; }
       .no-flexgap #player-back i, .no-flexgap .resume-yes i, .no-flexgap .next-ep-yes i, .no-flexgap #shortcuts-help h3 i { margin-right: 8px; }
       .no-flexgap #speed-indicator i { margin-left: 8px; }
+      .no-flexgap .settings-panel h4 > * + * { margin-left: 8px; }
       .no-flexgap .settings-item > * + * { margin-left: 16px; }
       .no-flexgap .settings-item .val > * + * { margin-left: 4px; }
       .no-flexgap .error-actions > *, .no-flexgap .resume-actions > *, .no-flexgap .next-ep-actions > * { margin: 6px; }
       .no-flexgap .seek-row > * + * { margin-left: 14px; }
       .no-flexgap .controls-left > * + *, .no-flexgap .controls-right > * + * { margin-left: 10px; }
       .no-flexgap .volume-wrap > * + * { margin-left: 6px; }
-    
-      /* Old TV engines (webOS 4–6 = Chromium 53–79) ignore flex `gap`; fall back to margins.
-         `inset` arrived right after flex gap, so it's a good test for "old engine". */
-      @supports not (inset: 0) {
-        #loading-screen > * + * { margin-top: 18px; }
-        #error-screen > * + * { margin-top: 18px; }
-        .player-topbar > * + * { margin-left: 20px; }
-        #player-back > * + * { margin-left: 8px; }
-        .settings-panel h4 > * + * { margin-left: 8px; }
-        .settings-item > * + * { margin-left: 16px; }
-        .settings-item .val > * + * { margin-left: 4px; }
-        .error-actions > * + * { margin-left: 10px; }
-        .seek-row > * + * { margin-left: 14px; }
-        #speed-indicator > * + * { margin-left: 8px; }
-        #shortcuts-help h3 > * + * { margin-left: 8px; }
-        .controls-left > * + * { margin-left: 10px; }
-        .controls-right > * + * { margin-left: 10px; }
-        .volume-wrap > * + * { margin-left: 6px; }
-        .resume-actions > * + * { margin-left: 12px; }
-        .next-ep-actions > * + * { margin-left: 12px; }
-        .resume-yes > * + * { margin-left: 6px; }
-        .next-ep-yes > * + * { margin-left: 6px; }
-      }
     </style>
     <script src="js/compat.js"></script>
+    <script src="js/appearance.js"></script>
+    <script>try { applyAppearance((JSON.parse(sessionStorage.getItem('filmbox_active_profile')) || {}).settings) } catch (e) {}</script>
     <script>
       // Flex-gap feature test (absent before Chromium 84, e.g. LG webOS 5/6).
       (function () {
@@ -1103,6 +1081,7 @@
 
     <script src="js/hdr-renderer.js"></script>
     <script src="js/relevance.js"></script>
+    <script src="js/progress-backup.js"></script>
     <script src="js/episodes.js"></script>
     <script>
       const video        = document.getElementById('video')
@@ -1250,7 +1229,7 @@
         document.title = (data.title || 'FilmBox') + ' — Player'
         _playerTmdbId    = data.tmdbId || null
         _playerMediaType = data.mediaType || 'movie'
-        _playerKey       = data.progressKey || (data.tmdbId != null ? String(data.tmdbId) : null)
+        _playerKey       = data.progressKey || (data.tmdbId != null ? String(data.tmdbId) : FilmBoxRelevance.titleKey(data.title))
         source           = normalizeSource(data)
         _alternatives    = Array.isArray(data.alternatives) ? data.alternatives.filter(a => a && a.url) : []
         _sourceSite      = data.sourceSite || null
@@ -1746,7 +1725,7 @@
           tr.label = s.label || ('Titulky ' + (i + 1))
           // Online subtitles come from our own /subs/ route; the rest is proxied so
           // cross-origin .vtt/.srt loads (and SRT converts)
-          tr.src   = s.src.indexOf('/subs/') === 0 || s.src.indexOf('/downloads/') === 0 ? s.src : `/get_subtitle?url=${encodeURIComponent(s.src)}`
+          tr.src   = /^\/(subs|downloads|library)\//.test(s.src) ? s.src : `/get_subtitle?url=${encodeURIComponent(s.src)}`
           if (s.online) tr.addEventListener('error', () => toast('Titulky se nepodařilo stáhnout (možná vyčerpán denní limit)', 5000))
           video.appendChild(tr)
           tr.track.mode = 'disabled'
@@ -2158,8 +2137,8 @@
           </div>`
         playerWrap.appendChild(ov)
         let _settled = false
-        const resume = () => { if (_settled) return; _settled = true; video.currentTime = saved; ov.remove(); video.play().catch(() => {}) }
-        const restart = () => { if (_settled) return; _settled = true; ov.remove(); video.play().catch(() => {}) }
+        const resume = () => { if (_settled) return; _settled = true; _positionReady = true; video.currentTime = saved; ov.remove(); video.play().catch(() => {}) }
+        const restart = () => { if (_settled) return; _settled = true; _positionReady = true; ov.remove(); video.play().catch(() => {}) }
         ov.querySelector('.resume-yes').addEventListener('click', resume)
         ov.querySelector('.resume-no').addEventListener('click', restart)
         ov.querySelector('.resume-yes').focus()
@@ -2182,25 +2161,37 @@
         _initialLoad = false
         // Started from a phone ("Pustit na TV"): the phone already asked where to start.
         if (_playerData.castStart != null) {
+          _positionReady = true
           if (_playerData.castStart > 5 && _playerData.castStart < video.duration - 5) video.currentTime = _playerData.castStart
           return
         }
         // Restore saved progress from server
+        const val = await _savedPosition()
+        const saved = (val && typeof val === 'object') ? val.seconds : parseFloat(val)
+        // An episode watched to the end starts over; so does one stopped in the credits.
+        if (saved > 5 && saved < video.duration - 5 && !(val && val.finished)) _showResumePrompt(saved)
+        else _positionReady = true
+      })
+
+      // Until we know where this film was left off, nothing may be saved: the first seconds
+      // would overwrite the real position (that is how it used to get lost).
+      let _positionReady = false
+      let _positionUnknown = false      // the server didn't tell us: save only after two minutes of watching
+      async function _savedPosition() {
         const pid = _profileId()
-        if (_playerKey && pid !== 'default') {
+        if (!_playerKey || pid === 'default') return null
+        let map = null
+        for (let i = 0; i < 3 && !map; i++) {
+          if (i) await new Promise(r => setTimeout(r, 1200))
           try {
             const res = await fetch(`/api/profiles/${pid}/progress`)
-            if (res.ok) {
-              const map = await res.json()
-              const val  = map[_playerKey]
-              const saved = (val && typeof val === 'object') ? val.seconds : parseFloat(val)
-              if (saved && saved > 0 && saved < video.duration - 5) {
-                _showResumePrompt(saved)
-              }
-            }
+            if (res.ok) map = await res.json()
+            else if (res.status < 500) break
           } catch (e) {}
         }
-      })
+        _positionUnknown = !map
+        return FilmBoxProgress.merge(pid, map || {})[_playerKey] || null
+      }
 
       // Full progress payload: position + display metadata so Continue Watching
       // can render server-side without depending on this browser's localStorage.
@@ -2221,19 +2212,20 @@
       // A finished film's entry was deleted at 90 % — don't write it back.
       function _shouldSaveProgress(minSeconds) {
         const t = video.currentTime || _lastGoodTime
-        return !!_playerKey && _profileId() !== 'default' && t > (minSeconds || 0) &&
+        return !!_playerKey && _profileId() !== 'default' && t > Math.max(5, minSeconds || 0) &&
+          _positionReady && (!_positionUnknown || _playedTotal > 120) &&
           !(_watchedFired && !(_playerData && _playerData.episode))
       }
 
       // ── Watched time (for the profile's stats) ──
       // Media seconds that actually played: small forward steps between timeupdates,
       // never seeks. Flushed together with every progress save.
-      let _played = 0, _playedAt = null
+      let _played = 0, _playedAt = null, _playedTotal = 0
       video.addEventListener('timeupdate', () => {
         const t = video.currentTime
         if (!video.paused && !video.seeking && _playedAt != null) {
           const step = t - _playedAt
-          if (step > 0 && step < 3) _played += step
+          if (step > 0 && step < 3) { _played += step; _playedTotal += step }
         }
         _playedAt = t
       })
@@ -2256,15 +2248,42 @@
         }
       }
 
+      let _saveFails = 0
       function _saveProgressToApi() {
-        _flushWatchTime(false)
+        if (_played >= 55 || video.paused) _flushWatchTime(false)
         if (!_shouldSaveProgress()) return Promise.resolve()
-        return fetch(`/api/profiles/${_profileId()}/progress/${encodeURIComponent(_playerKey)}`, {
+        const pid = _profileId(), key = _playerKey, body = _progressBody()
+        const at = FilmBoxProgress.keep(pid, key, body)      // stays on this device until the server has it
+        return fetch(`/api/profiles/${pid}/progress/${encodeURIComponent(key)}`, {
           method:  'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body:    JSON.stringify(_progressBody())
-        }).catch(() => {})
+          body:    JSON.stringify(body)
+        }).then(r => {
+          if (!r.ok) throw r.status
+          FilmBoxProgress.clear(pid, key, at)
+          if (_saveFails >= 3) toast('Pozice se zase ukládá')
+          _saveFails = 0
+        }).catch(status => {
+          if (++_saveFails !== 3) return
+          toast(status === 401
+            ? 'Platnost PINu vypršela. Pozice zůstává v tomto zařízení a uloží se, až se k profilu znovu přihlásíte.'
+            : 'Server neodpovídá. Pozice zůstává v tomto zařízení a uloží se, až se ozve.', 8000)
+        })
       }
+      // Between saves: a copy on the device every 3 s, in case the TV is switched off at the wall.
+      let _keptAt = 0
+      video.addEventListener('timeupdate', () => {
+        const now = Date.now()
+        if (video.paused || video.seeking || now - _keptAt < 3000 || !_shouldSaveProgress()) return
+        _keptAt = now
+        FilmBoxProgress.keep(_profileId(), _playerKey, _progressBody())
+      })
+      // After a jump the new place counts at once (debounced: remotes seek in many small steps).
+      let _seekSave = null
+      video.addEventListener('seeked', () => {
+        clearTimeout(_seekSave)
+        _seekSave = setTimeout(() => { if (!_leaving) _saveProgressToApi() }, 1500)
+      })
 
       // Save while the page is going away (closed, app sent to the background).
       // Sent as text/plain: older Chromium builds (LG webOS TVs among them) throw on a
@@ -2276,7 +2295,9 @@
         const token = _profileToken(pid)
         // Beacons can't set headers — the server also accepts the token as ?t=
         const url  = `/api/profiles/${pid}/progress/${encodeURIComponent(_playerKey)}` + (token ? '?t=' + encodeURIComponent(token) : '')
-        const body = JSON.stringify(_progressBody())
+        const kept = _progressBody()
+        FilmBoxProgress.keep(pid, _playerKey, kept)          // nobody tells us whether the beacon arrived
+        const body = JSON.stringify(kept)
         try {
           // sendBeacon always POSTs — the server accepts POST as well as PUT here.
           if (navigator.sendBeacon && navigator.sendBeacon(url, new Blob([body], { type: 'text/plain;charset=UTF-8' }))) return
@@ -2298,7 +2319,7 @@
         _saveProgressToApi().then(go)
       }
 
-      // Persist progress to the JSON store once a minute while playing.
+      // Persist progress to the JSON store every 10 s while playing.
       // (A debounced timeupdate timer never fired during continuous playback
       //  because timeupdate kept resetting it, so progress was rarely saved.)
       let _progressSaveInterval = null
@@ -2306,7 +2327,7 @@
         if (_progressSaveInterval) return
         _progressSaveInterval = setInterval(() => {
           if (!video.paused) _saveProgressToApi()
-        }, 60000)
+        }, 10000)
       }
       function _stopProgressSaver() {
         clearInterval(_progressSaveInterval)
@@ -2350,6 +2371,7 @@
             }).catch(() => {})
             // Finished → drop the progress entry so it leaves Continue Watching.
             if (_playerKey) {
+              FilmBoxProgress.clear(pid, _playerKey)
               fetch(`/api/profiles/${pid}/progress/${encodeURIComponent(_playerKey)}`, { method: 'DELETE' }).catch(() => {})
             }
           }
@@ -2429,6 +2451,20 @@
         const base = (d.title || '').replace(/\s*S\d{2}E\d{2}.*$/i, '').trim()
         const query = `${base} S${sNum}E${eNum}`
         const notFound = `Epizoda S${sNum}E${eNum} nenalezena`
+        const nextData = {
+          title: query, tmdbId: d.tmdbId, mediaType: 'tv', posterPath: d.posterPath || null,
+          episode: { season: nextSeason, number: nextNum }, episodeLabel: `S${sNum}E${eNum}`, progressKey: `${d.tmdbId}:S${sNum}E${eNum}`,
+          autoplayChain: auto ? (_userActive ? 1 : _autoplayChain + 1) : 0
+        }
+        // At home already (saved copy or own library)? Then no searching.
+        try {
+          const l = await fetch('/api/downloads/find?key=' + encodeURIComponent(`tv:${d.tmdbId}:S${sNum}E${eNum}`)).then(r => r.ok ? r.json() : null)
+          if (l && l.status === 'done') {
+            sessionStorage.setItem('filmbox_player', JSON.stringify(Object.assign({ source: { qualities: [_localQuality(l)], subtitles: l.subtitles || [] } }, nextData)))
+            window.location.reload()
+            return true
+          }
+        } catch (e) {}
         try {
           // Same sites the source picker is set to search.
           let sites = ''
@@ -2455,19 +2491,7 @@
           if (!vr.ok) return notFound
           const next = await vr.json()
           if (!next.qualities || !next.qualities.length) return notFound
-          sessionStorage.setItem('filmbox_player', JSON.stringify({
-            title:       query,
-            source:      next,
-            sourceSite:  pick.source || 'prehrajto',
-            alternatives,
-            tmdbId:      d.tmdbId,
-            mediaType:   'tv',
-            posterPath:  d.posterPath || null,
-            episode:     { season: nextSeason, number: nextNum },
-            episodeLabel: `S${sNum}E${eNum}`,
-            progressKey: `${d.tmdbId}:S${sNum}E${eNum}`,
-            autoplayChain: auto ? (_userActive ? 1 : _autoplayChain + 1) : 0
-          }))
+          sessionStorage.setItem('filmbox_player', JSON.stringify(Object.assign({ source: next, sourceSite: pick.source || 'prehrajto', alternatives }, nextData)))
           window.location.reload()
           return true
         } catch (e) { return notFound }
@@ -3137,7 +3161,8 @@
       }
 
       document.addEventListener('keydown', e => {
-        if (e.target.tagName === 'INPUT') return
+        // The volume slider keeps its own arrows; every other key (Back, OK, space…) still works on it.
+        if (e.target.tagName === 'INPUT' && (e.target.type !== 'range' || /^(Arrow|Page|Home|End)/.test(e.key))) return
         document.body.classList.add('kbd')
         showControls()
         if (_castMuted) {
@@ -3165,6 +3190,15 @@
             const btns = [...prompt.querySelectorAll('button')]
             const i = btns.indexOf(document.activeElement)
             btns[(i + (key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1) + btns.length) % btns.length].focus()
+          } else if (isBackKey(e) || key === 'Escape' || key === 'Backspace') {
+            // Back: "resume?" → leave the player; "next episode" → stay with this one.
+            e.preventDefault()
+            const no = prompt.classList.contains('next-ep-prompt') && prompt.querySelector('button:not(.next-ep-yes)')
+            if (no) no.click(); else leavePlayer()
+          } else if (key === 'MediaPlay' || key === 'MediaPlayPause') {
+            e.preventDefault()
+            const yes = prompt.querySelector('.resume-yes, .next-ep-yes:not(.rate-choice)')
+            if (yes) yes.click()
           }
           return
         }
@@ -3554,7 +3588,7 @@
         return 'movie:' + d.tmdbId
       }
       function _localQuality(d) {
-        return { src: d.video, label: 'Z FilmBoxu' + (d.label ? ' · ' + d.label : ''), res: d.res || null, local: true }
+        return { src: d.video, label: (d.library ? 'Moje knihovna' : 'Z FilmBoxu') + (d.label ? ' · ' + d.label : ''), res: d.res || null, local: true }
       }
       function _useLocalCopy(d) {
         if (!d || d.status !== 'done' || source.qualities.some(q => q.local)) return null

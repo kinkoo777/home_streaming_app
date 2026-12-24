@@ -186,6 +186,7 @@
   function openPop(card) {
     if (!enabled() || document.body.classList.contains('modal-open')) return
     const id = parseInt(card.dataset.id, 10)
+    if (!id) return                       // own video TMDB doesn't know (library.js)
     const type = card.dataset.type === 'tv' ? 'tv' : 'movie'
     const m = searchDataMap[id] || null
     const title = card.dataset.title || (m && (m.title || m.name)) || ''
@@ -202,7 +203,7 @@
     popPlayer = null
     popCard = card
     const img = m && m.backdrop_path ? tmdbImg(m.backdrop_path, 'w780') : (m && m.poster_path ? tmdbImg(m.poster_path, 'w342') : '')
-    const inList = typeof isInAnyList === 'function' && isInAnyList(id)
+    const inList = typeof isInAnyList === 'function' && isInAnyList(id, type)
     const rated = window.getRating ? window.getRating(id, type) : 0
     pop.dataset.id = id
     pop.dataset.type = type

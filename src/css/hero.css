@@ -8,11 +8,15 @@
   min-height: 560px;
   max-height: 980px;
   overflow: hidden;
-  background: #000;
   color: #fff;
 }
 
-.hero-media { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+/* The picture dissolves into the page (and its light) instead of ending in a black band. */
+.hero-media {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+  -webkit-mask-image: linear-gradient(180deg, #000 52%, rgba(0,0,0,0.55) 76%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 52%, rgba(0,0,0,0.55) 76%, transparent 100%);
+}
 
 .hero-img {
   position: absolute;
@@ -41,14 +45,12 @@
   position: absolute;
   top: 0; right: 0; bottom: 0; left: 0;
   background:
-    linear-gradient(90deg, rgba(7,7,10,0.92) 0%, rgba(7,7,10,0.65) 32%, rgba(7,7,10,0.1) 65%, rgba(7,7,10,0) 100%),
-    linear-gradient(0deg, var(--bg) 0%, rgba(7,7,10,0) 38%),
+    linear-gradient(90deg, rgba(7,7,10,0.86) 0%, rgba(7,7,10,0.6) 32%, rgba(7,7,10,0.08) 65%, rgba(7,7,10,0) 100%),
     linear-gradient(180deg, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0) 22%);
 }
 body:not(.dark) .hero-shade {
   background:
     linear-gradient(90deg, rgba(7,7,10,0.88) 0%, rgba(7,7,10,0.6) 32%, rgba(7,7,10,0.08) 65%, rgba(7,7,10,0) 100%),
-    linear-gradient(0deg, var(--bg) 0%, rgba(243,243,246,0) 30%),
     linear-gradient(180deg, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0) 22%);
 }
 
@@ -56,8 +58,8 @@ body:not(.dark) .hero-shade {
   position: absolute;
   left: var(--gutter);
   bottom: 18%;
-  width: 46%;
-  max-width: 720px;
+  width: 56%;
+  max-width: 1080px;
   z-index: 2;
 }
 .hero-content > * { -webkit-animation: fb-hero-in 0.9s var(--ease) both; animation: fb-hero-in 0.9s var(--ease) both; }
@@ -73,34 +75,27 @@ body:not(.dark) .hero-shade {
 }
 
 .hero-badge {
-  display: -webkit-inline-flex;
-  display: inline-flex;
-  -webkit-align-items: center;
-  align-items: center;
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: rgba(244,63,94,0.16);
-  border: 1px solid rgba(244,63,94,0.4);
-  color: #fecdd3;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  display: block;
+  color: #ffb3a8;
+  font-size: calc(18px * var(--ts, 1));
+  font-weight: 700;
 }
-.hero-badge i { margin-right: 8px; color: #fb7185; }
 
 .hero-title {
-  font-size: 68px;
-  font-size: 4.6vw;
-  font-weight: 900;
-  line-height: 1.02;
-  letter-spacing: -0.03em;
-  margin: 20px 0 16px;
-  text-shadow: 0 6px 40px rgba(0,0,0,0.5);
+  font-family: var(--display);
+  font-size: 7.4vw;
+  font-weight: 800;
+  line-height: 0.94;
+  letter-spacing: -0.005em;
+  margin: 6px 0 14px;
+  padding-top: 0.08em;               /* room for Czech accents on the first line */
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.hero-title.long  { font-size: 5.6vw; }
+.hero-title.xlong { font-size: 4.4vw; }
 .hero-title.skeleton-text { color: rgba(255,255,255,0.25); }
 
 .hero-meta {
@@ -110,8 +105,8 @@ body:not(.dark) .hero-shade {
   flex-wrap: wrap;
   -webkit-align-items: center;
   align-items: center;
-  font-size: 15px;
-  color: rgba(255,255,255,0.85);
+  font-size: calc(17px * var(--ts, 1));
+  color: rgba(255,255,255,0.88);
   min-height: 22px;
 }
 .hero-meta > * { margin-right: 14px; margin-bottom: 4px; }
@@ -132,9 +127,9 @@ body:not(.dark) .hero-shade {
 .hero-desc {
   margin-top: 14px;
   max-width: 600px;
-  font-size: 17px;
-  line-height: 1.65;
-  color: rgba(255,255,255,0.78);
+  font-size: calc(18px * var(--ts, 1));
+  line-height: 1.5;
+  color: rgba(255,255,255,0.84);
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
@@ -147,6 +142,9 @@ body:not(.dark) .hero-shade {
   margin-top: 30px;
 }
 .hero-buttons > * + * { margin-left: 12px; }
+
+/* Nothing loaded (film database unreachable): only the explanation stays */
+.hero.empty .hero-badge, .hero.empty .hero-buttons, .hero.empty .hero-meta { display: none; }
 
 /* Slide indicators with progress fill */
 .hero-dots {

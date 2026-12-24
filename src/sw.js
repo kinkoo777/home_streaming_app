@@ -6,10 +6,11 @@
 //  - everything else (API, search, video, subtitles): never touched.
 // Browsers only run service workers on https:// or localhost (see README: Install as an app).
 
-const SHELL = 'filmbox-shell-v1'
+const SHELL = 'filmbox-shell-v3'
 const IMAGES = 'filmbox-img-v1'
 const IMAGE_LIMIT = 400
-const PRECACHE = ['/', '/player.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png']
+const PRECACHE = ['/', '/player.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png',
+  '/vendor/fonts.css', '/vendor/icons.css', '/vendor/files/bootstrap-icons-1.11.3.woff2']
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(PRECACHE)).catch(() => {}).then(() => self.skipWaiting()))
@@ -50,7 +51,9 @@ function trimImages() {
   })).catch(() => {}).then(() => { _trimming = false })
 }
 function cacheFirstImage(req) {
-  return caches.open(IMAGES).then(c => c.match(req).then(hit => hit || fetch(req).then(res => {
+  // ambient.js reads pixels (a CORS request): an opaque copy kept for an <img> would fail it.
+  const usable = hit => hit && !(hit.type === 'opaque' && req.mode === 'cors')
+  return caches.open(IMAGES).then(c => c.match(req).then(hit => usable(hit) ? hit : fetch(req).then(res => {
     // Cross-origin images come back opaque (status 0): still fine to keep.
     if (res.ok || res.type === 'opaque') { c.put(req, res.clone()); trimImages() }
     return res

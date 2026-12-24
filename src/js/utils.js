@@ -237,6 +237,34 @@ function setProfileToken(id, token) {
         setTimeout(() => { prompting = false; if (window.showProfileChooser) window.showProfileChooser() }, 600)
       }
       return res
+    }, err => {
+      // The FilmBox server itself didn't answer (switched off, Wi-Fi dropped…).
+      if (err && err.name !== 'AbortError' && /^\/(?!\/)/.test(url) && window.connectionLost) window.connectionLost()
+      throw err
+    })
+  }
+
+  // ── "Server neodpovídá" bar: checks every 3 s and tells the page when it's back ──
+  let lost = false
+  const ping = () => nativeFetch('/manifest.webmanifest?ping=' + Date.now(), { method: 'HEAD', cache: 'no-store' })
+    .then(r => r.ok, () => false)
+  window.connectionLost = function () {
+    if (lost) return
+    lost = true
+    ping().then(ok => {                       // one dropped request isn't an outage
+      if (ok) { lost = false; return }
+      const bar = document.createElement('div')
+      bar.className = 'net-bar'
+      bar.setAttribute('role', 'status')
+      bar.innerHTML = '<i class="bi bi-wifi-off"></i><span>FilmBox server neodpovídá. Připojím se, jakmile to půjde.</span>'
+      document.body.appendChild(bar)
+      const again = () => setTimeout(() => ping().then(up => {
+        if (!up) { again(); return }
+        lost = false
+        if (bar.parentNode) bar.parentNode.removeChild(bar)
+        document.dispatchEvent(new CustomEvent('filmbox:online'))
+      }), 3000)
+      again()
     })
   }
 })()
@@ -266,8 +294,9 @@ async function loadProfileProgress() {
   const profileId = getActiveProfileId()
   if (profileId === 'default') { window._profileProgress = {}; return }
   try {
+    await FilmBoxProgress.flush(profileId)           // positions this device couldn't send last time
     const res = await fetch(`/api/profiles/${profileId}/progress`)
-    if (res.ok) window._profileProgress = await res.json()
+    if (res.ok) window._profileProgress = FilmBoxProgress.merge(profileId, await res.json())
   } catch (e) {}
 }
 
@@ -284,7 +313,9 @@ function rememberMovies(list) {
 
 window.addEventListener('unhandledrejection', e => {
   if (e.reason && e.reason.name !== 'AbortError') {
-    const msg = e.reason.message || 'Něco se pokazilo'
-    showToast('Chyba: ' + msg)
+    // The browser's own English messages mean nothing to a viewer; network trouble has its own bar.
+    const network = e.reason instanceof TypeError && /fetch|network/i.test(e.reason.message || '')
+    if (!network) console.error(e.reason)
+    showToast(network ? 'Nepodařilo se spojit se serverem' : 'Něco se pokazilo, zkuste to znovu')
   }
 })

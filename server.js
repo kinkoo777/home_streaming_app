@@ -22,10 +22,13 @@ const sec = require('./security');
 const subtitles = require('./subtitles');
 const { srtToVtt } = subtitles;
 const { profiles: profilesDB, favorites: favoritesDB, watched: watchedDB, watchlists: watchlistsDB, progress: progressDB, intros: introsDB, history: historyDB, ratings: ratingsDB, household: householdDB, sanitizeProfile, DATA_DIR } = require('./db');
+sec.useSessionStore(path.join(DATA_DIR, 'sessions.json'));
 const taste = require('./src/js/taste');
 const csfd = require('./csfd');
 const introdetect = require('./introdetect');
 const kidsFilter = require('./kids');
+const { createFinder } = require('./finder');
+const { createLibrary, libraryDirs } = require('./library');
 const notify = require('./notify');
 const { createDownloads } = require('./downloads');
 const { createPicker } = require('./aipick');
@@ -120,8 +123,10 @@ app.use((req, res, next) => {
     if (req.method === 'GET' || req.method === 'HEAD' || sameOrigin(req)) return next();
     res.status(403).json({ error: 'Požadavek z cizí stránky byl odmítnut' });
 });
+app.use('/vendor', express.static(path.join(__dirname, 'src', 'vendor'), { maxAge: '30d' }));          // fonts + icons
 app.use(express.static(path.join(__dirname, 'src')));
-app.use(express.json());
+// Room for the largest valid bodies (watchlists: 1000 titles each; profile pictures: 300 kB).
+app.use(express.json({ limit: '2mb' }));
 
 // ── Cache (persisted to disk so it survives restarts; lifetimes in cache.js) ──
 const cache = createCache(path.join(DATA_DIR, 'tmdb-cache.json'));
@@ -135,16 +140,44 @@ if (!TMDB_READ_TOKEN) {
     process.exit(1);
 }
 const TMDB_AUTH = 'Bearer ' + TMDB_READ_TOKEN;
-async function tmdbFetch(path) {
-    const cached = getCache('tmdb:' + path);
-    if (cached) return cached;
-    const res = await fetch('https://api.themoviedb.org/3' + path, {
-        headers: { accept: 'application/json', Authorization: TMDB_AUTH }
-    });
-    if (!res.ok) throw new Error('TMDB neodpovědělo');
-    const data = await res.json();
-    setCache('tmdb:' + path, data, tmdbTtl(path));
-    return data;
+const TMDB_TIMEOUT = 8000;
+const tmdbPending = new Map();         // path → promise: the same question is asked only once at a time
+async function tmdbRequest(path) {
+    for (let attempt = 0; ; attempt++) {
+        let res;
+        try {
+            res = await fetch('https://api.themoviedb.org/3' + path, {
+                headers: { accept: 'application/json', Authorization: TMDB_AUTH },
+                signal: AbortSignal.timeout(TMDB_TIMEOUT)
+            });
+            if (res.ok) return await res.json();
+        } catch { res = null; }
+        // One more try for a dropped connection, a busy server or the rate limit.
+        const retry = !res || res.status === 429 || res.status >= 500;
+        if (!retry || attempt >= 1) {
+            const err = new Error(res && res.status === 401 ? 'TMDB odmítlo přístupový token' : 'TMDB neodpovědělo');
+            err.retryable = retry;
+            throw err;
+        }
+        await new Promise(r => setTimeout(r, 400));
+    }
+}
+function tmdbFetch(path) {
+    const key = 'tmdb:' + path;
+    const cached = getCache(key);
+    if (cached) return Promise.resolve(cached);
+    if (tmdbPending.has(path)) return tmdbPending.get(path);
+    const job = tmdbRequest(path).then(data => {
+        setCache(key, data, tmdbTtl(path));
+        return data;
+    }, err => {
+        // TMDB is down: yesterday's rows beat an empty page.
+        const old = err.retryable ? cache.stale(key) : null;
+        if (old) return old;
+        throw err;
+    }).finally(() => tmdbPending.delete(path));
+    tmdbPending.set(path, job);
+    return job;
 }
 
 // ── TMDB proxy endpoints ──
@@ -158,6 +191,17 @@ app.get('/tmdb/search', async (req, res) => {
     if (typeof q !== 'string' || q.length > 200) return res.status(400).json({ error: 'Neplatný dotaz' });
     try { res.json(await tmdbFetch(`/search/multi?language=cs-CZ&query=${encodeURIComponent(q)}`)); }
     catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// The search box: films, series and people, forgiving typos (finder.js). ?pages=1–3
+const finder = createFinder({ tmdbFetch });
+app.get('/tmdb/find', async (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (!q || q.length > 200) return res.status(400).json({ error: 'Neplatný dotaz' });
+    try {
+        const r = await finder.find(q, Math.min(3, Math.max(1, parseInt(req.query.pages, 10) || 1)));
+        res.json(req.kids ? { ...r, people: [], corrected: null } : r);
+    } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 app.get('/tmdb/hero', async (req, res) => {
@@ -196,6 +240,20 @@ app.get('/tmdb/providers', async (req, res) => {
     try {
         const d = await tmdbFetch(`/${type}/${id}/watch/providers`);
         res.json((d.results && d.results.CZ) || {});
+    } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// The streaming services available in Czechia, best known first → [{ id, name, logo }].
+app.get('/tmdb/services', async (req, res) => {
+    try {
+        const lists = await Promise.all(['movie', 'tv'].map(t => tmdbFetch(`/watch/providers/${t}?language=cs-CZ&watch_region=CZ`)));
+        const seen = new Map();
+        lists.forEach(d => (d.results || []).forEach(p => {
+            const rank = p.display_priorities && p.display_priorities.CZ != null ? p.display_priorities.CZ : p.display_priority || 999;
+            const was = seen.get(p.provider_id);
+            if (!was || rank < was.rank) seen.set(p.provider_id, { id: p.provider_id, name: p.provider_name, logo: p.logo_path || null, rank });
+        }));
+        res.json([...seen.values()].sort((a, b) => a.rank - b.rank).slice(0, 60).map(({ id, name, logo }) => ({ id, name, logo })));
     } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -246,8 +304,12 @@ app.get('/tmdb/actor', async (req, res) => {
             const personEn = await tmdbFetch(`/person/${id}?language=en-US`);
             biography = personEn.biography || '';
         }
-        const works = (credits.cast || [])
-            .filter(m => m.poster_path)
+        // Directors and creators: what they made, not the odd cameo.
+        const maker = ['Directing', 'Writing', 'Creator'].includes(person.known_for_department);
+        const made = (credits.crew || []).filter(m => ['Director', 'Creator', 'Series Director'].includes(m.job));
+        const seen = new Set();
+        const works = (maker ? made : credits.cast || []).concat(maker ? [] : made)
+            .filter(m => { const k = m.media_type + m.id; if (!m.poster_path || seen.has(k)) return false; seen.add(k); return true; })
             .sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0))
             .slice(0, 20);
         res.json({ ...person, biography, works });
@@ -304,6 +366,13 @@ app.get('/tmdb/discover', async (req, res) => {
     if (req.kids) {
         if (!genre) q.set('with_genres', type === 'tv' ? '10762' : '10751');
         q.set('without_genres', NOT_FOR_KIDS.join(','));
+    }
+    // Only what runs on these services in a subscription: ?services=8,337
+    const services = String(req.query.services || '').split(',').map(s => sec.toId(s)).filter(Boolean).slice(0, 40);
+    if (services.length) {
+        q.set('watch_region', 'CZ');
+        q.set('with_watch_providers', services.join('|'));
+        q.set('with_watch_monetization_types', 'flatrate|free|ads');
     }
     // Year range (decade chips in the UI): from / to, inclusive.
     const from = sec.toId(req.query.from), to = sec.toId(req.query.to);
@@ -945,11 +1014,15 @@ app.post('/api/cast/:id/state', express.json({ type: 'text/plain' }), (req, res)
 
 // A player payload (what the source picker hands the player) from another device:
 // every link must point at the allowed video sites. Returns an error message or null.
-function checkPlayer(p) {
+// local: also files served by FilmBox itself (saved copies, own library) — for the TV at
+// home; guests of a watch-together room can't reach those.
+const LOCAL_FILE = /^\/(downloads|library)\/[0-9a-f]{12}\/(video|sub\/\d{1,2})$/;
+function checkPlayer(p, local) {
+    const allowed = u => isAllowedCdnUrl(u) || (local === true && LOCAL_FILE.test(u));
     const src = p && p.source;
     if (!p || typeof p !== 'object' || !src || !Array.isArray(src.qualities) || !src.qualities.length || src.qualities.length > 12) return 'Chybí video';
-    if (!src.qualities.every(q => q && typeof q.src === 'string' && isAllowedCdnUrl(q.src))) return 'Nepovolený odkaz na video';
-    const subsOk = s => s && typeof s.src === 'string' && (isAllowedCdnUrl(s.src) || /^\/subs\/file\/\d+$/.test(s.src));
+    if (!src.qualities.every(q => q && typeof q.src === 'string' && allowed(q.src))) return 'Nepovolený odkaz na video';
+    const subsOk = s => s && typeof s.src === 'string' && (allowed(s.src) || /^\/subs\/file\/\d+$/.test(s.src));
     if (src.subtitles != null && !(Array.isArray(src.subtitles) && src.subtitles.every(subsOk))) return 'Nepovolené titulky';
     if (src.pageUrl != null && !isAllowedVideoUrl(src.pageUrl)) return 'Nepovolená stránka videa';
     if (p.alternatives != null && !(Array.isArray(p.alternatives) && p.alternatives.every(a => a && isAllowedVideoUrl(a.url)))) return 'Nepovolený záložní zdroj';
@@ -964,7 +1037,7 @@ function castPlayCommand(req, b) {
     if (!profile) return { status: 404, error: 'Profil nenalezen' };
     if (profile.pinHash && !sec.hasSession(req, profile.id)) return { status: 401, error: 'Vyžadován PIN' };
     const p = b.player;
-    const bad = checkPlayer(p);
+    const bad = checkPlayer(p, true);
     if (bad) return { status: 400, error: bad };
     const startAt = Number(b.startAt);
     return {
@@ -1300,10 +1373,17 @@ app.put('/api/profiles/:id/watchlists', (req, res) => {
 });
 
 // ── Progress ── PUT from fetch(); POST from navigator.sendBeacon() on page close.
+// A device may send a position it kept while offline: it never replaces a newer one,
+// nor brings back an entry removed since.
+const progressRemoved = new Map();          // "profile|key" → time
 function saveProgress(req, res) {
-    const data = sec.progress(req.params.key, req.body);
+    const { id, key } = req.params;
+    const data = sec.progress(key, req.body);
     if (!data) return res.status(400).json({ error: 'Neplatná data průběhu' });
-    progressDB.set(req.params.id, req.params.key, data);
+    const stored = progressDB.getAll(id)[key];
+    const newer = Math.max((stored && Date.parse(stored.updatedAt)) || 0, progressRemoved.get(id + '|' + key) || 0);
+    if (newer > Date.parse(data.updatedAt)) return res.json({ ok: true, stale: true });
+    progressDB.set(id, key, data);
     res.json({ ok: true });
 }
 app.get('/api/profiles/:id/progress', (req, res) => res.json(progressDB.getAll(req.params.id)));
@@ -1311,6 +1391,8 @@ app.put('/api/profiles/:id/progress/:key', saveProgress);
 // The player's beacon is sent as text/plain (old TV browsers reject JSON-typed beacons).
 app.post('/api/profiles/:id/progress/:key', express.json({ type: 'text/plain' }), saveProgress);
 app.delete('/api/profiles/:id/progress/:key', (req, res) => {
+    progressRemoved.set(req.params.id + '|' + req.params.key, Date.now());
+    if (progressRemoved.size > 1000) progressRemoved.delete(progressRemoved.keys().next().value);
     res.json({ ok: progressDB.remove(req.params.id, req.params.key) });
 });
 
@@ -1443,6 +1525,27 @@ const downloads = createDownloads({
     dataDir: DATA_DIR,
     resolveVideo, getMp4Info, loadSubtitle, isAllowedCdnUrl, UA
 });
+
+// ── Own library: films on a disk by the server (library.js) ──
+const library = createLibrary({ dirs: libraryDirs(DATA_DIR), dataDir: DATA_DIR, tmdbFetch });
+library.start();
+app.get('/api/library', (req, res) => res.json({ ...library.status(), items: library.list() }));
+app.post('/api/library/scan', async (req, res) => { await library.scan(); res.json(library.status()); });
+app.get('/library/:id/video', (req, res) => {
+    const v = library.video(String(req.params.id));
+    if (!v) return res.status(404).json({ error: 'Nenalezeno' });
+    res.sendFile(v.path, { dotfiles: 'allow', headers: { 'Content-Type': v.mime } }, err => {
+        if (err && !res.headersSent) res.status(404).json({ error: 'Soubor není dostupný. Je disk připojený?' });
+    });
+});
+app.get('/library/:id/sub/:n', async (req, res) => {
+    try {
+        const vtt = await library.subtitle(String(req.params.id), parseInt(req.params.n, 10));
+        if (vtt == null) return res.status(404).json({ error: 'Nenalezeno' });
+        res.set('Content-Type', 'text/vtt; charset=utf-8').send(vtt);
+    } catch (err) { res.status(404).json({ error: 'Titulky nejsou dostupné' }); }
+});
+
 app.get('/api/downloads', async (req, res) => {
     const free = await downloads.freeBytes();
     res.json({ items: downloads.list(), free: Number.isFinite(free) ? free : null });
@@ -1450,7 +1553,8 @@ app.get('/api/downloads', async (req, res) => {
 app.get('/api/downloads/find', (req, res) => {
     const key = String(req.query.key || '');
     if (!/^(movie:\d+|tv:\d+:S\d{2}E\d{2,3})$/.test(key)) return res.status(400).json({ error: 'Neplatný klíč' });
-    res.json(downloads.find(key) || {});
+    const saved = downloads.find(key);
+    res.json((saved && saved.status === 'done' ? saved : library.find(key) || saved) || {});
 });
 // { player (as the player has it), src: the quality to keep }
 app.post('/api/downloads', (req, res) => {
@@ -1524,6 +1628,7 @@ if (GUEST_PORT) {
     guest.use(express.json({ limit: '200kb' }));
     const page = path.join(__dirname, 'src', 'watch.html');
     guest.get('/r/:id', (req, res) => res.sendFile(page));
+    guest.use('/vendor', express.static(path.join(__dirname, 'src', 'vendor'), { maxAge: '30d' }));   // fonts + icons
     for (const file of ['css/watch.css', 'js/watch.js', 'icons/favicon-32.png', 'icons/favicon-16.png', 'icons/icon-192.png', 'icons/apple-touch-icon.png']) {
         guest.get('/' + file, (req, res) => res.sendFile(path.join(__dirname, 'src', file)));
     }

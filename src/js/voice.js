@@ -16,7 +16,7 @@
   btn.title = 'Hledat hlasem'
   btn.setAttribute('aria-label', 'Hledat hlasem')
   btn.innerHTML = '<i class="bi bi-mic-fill"></i>'
-  bar.insertBefore(btn, document.getElementById('search-mode'))
+  bar.appendChild(btn)
 
   let rec = null
   function stop() { if (rec) { try { rec.stop() } catch (e) {} } }
@@ -39,7 +39,7 @@
       else if (ev.error === 'no-speech') showToast('Nic jsem neslyšel — zkuste to znovu')
       else if (ev.error !== 'aborted') showToast('Hlasové hledání teď nejde (' + ev.error + ')')
     }
-    rec.onend = () => { btn.classList.remove('listening'); input.placeholder = 'Filmy a seriály'; rec = null }
+    rec.onend = () => { btn.classList.remove('listening'); input.placeholder = 'Film, seriál nebo herec'; rec = null }
     try { rec.start() } catch (err) { rec = null; showToast('Hlasové hledání teď nejde') }
   })
 })()

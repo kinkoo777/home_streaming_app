@@ -1,7 +1,6 @@
 // ================= HERO =================
 // Billboard carousel: cross-fading backdrops with a slow Ken Burns zoom,
-// staggered text entrance, progress dots, and an ambient page glow tinted
-// from each backdrop's average colour.
+// text entrance and progress dots. Each slide also colours the page (ambient.js).
 
 const HERO_INTERVAL = 8000
 const heroEl      = document.getElementById('hero')
@@ -20,19 +19,26 @@ async function loadHeroMovies() {
   try {
     const res  = await fetch('/tmdb/hero')
     const data = await res.json()
-    heroMovies = (data.results || []).filter(m => m.backdrop_path).slice(0, 6)
+    if (!res.ok) throw new Error('HTTP ' + res.status)
+    heroMovies = (data.results || []).map((m, i) => Object.assign({ _rank: i + 1 }, m)).filter(m => m.backdrop_path).slice(0, 6)
     if (!heroMovies.length) throw new Error('empty')
+    heroEl.classList.remove('empty')
     rememberMovies(heroMovies)
     renderHeroDots()
     setHero(0, true)
     // Warm the cache for the next slide.
     if (heroMovies[1]) new Image().src = tmdbImg(heroMovies[1].backdrop_path, 'w1280')
   } catch (e) {
+    heroMovies = []
     document.getElementById('hero-title').textContent = 'FilmBox'
     document.getElementById('hero-title').classList.remove('skeleton-text')
-    document.getElementById('hero-description').textContent = 'Nepodařilo se načíst doporučené tituly.'
+    document.getElementById('hero-description').textContent = 'Databáze filmů teď neodpovídá. Zkusím to znovu za chvíli.'
+    document.getElementById('hero').classList.add('empty')
+    clearTimeout(heroTimer)
+    heroTimer = setTimeout(loadHeroMovies, 30000)
   }
 }
+document.addEventListener('filmbox:online', () => { if (!heroMovies.length) loadHeroMovies() })
 
 function heroMeta(movie) {
   const parts = []
@@ -69,6 +75,13 @@ function setHero(idx, first) {
   const title = document.getElementById('hero-title')
   title.textContent = movie.title || movie.name
   title.classList.remove('skeleton-text')
+  // Long names get a smaller size instead of being cut off.
+  const len = title.textContent.length
+  title.classList.toggle('long', len > 26)
+  title.classList.toggle('xlong', len > 44)
+  const kids = (getActiveProfile() || {}).kids
+  document.getElementById('hero-badge').textContent = kids ? 'Oblíbené u dětí'
+    : movie._rank === 1 ? 'Nejsledovanější film týdne' : movie._rank + '. nejsledovanější film týdne'
   document.getElementById('hero-meta').innerHTML = heroMeta(movie)
   document.getElementById('hero-description').textContent = movie.overview || 'Popis není dostupný.'
   void heroContent.offsetWidth
@@ -95,7 +108,8 @@ function setHero(idx, first) {
   const dot = document.querySelectorAll('.hero-dot')[idx]
   if (dot) { void dot.offsetWidth; dot.classList.add('active') }
 
-  tintAmbient(movie)
+  // A slide changing up there mustn't recolour the rows someone is browsing.
+  if (window.pageYOffset < window.innerHeight * 0.5) window.setAmbient(movie.backdrop_path)
   if (window.heroPreviewSlide) window.heroPreviewSlide(movie)
   scheduleNext()
 }
@@ -110,7 +124,7 @@ function syncHeroListButton() {
   const movie = heroMovies[heroIdx]
   const btn = document.getElementById('hero-list-btn')
   if (!movie || !btn) return
-  const inList = isInAnyList(movie.id)
+  const inList = isInAnyList(movie.id, movie.media_type || (movie.title ? 'movie' : 'tv'))
   btn.innerHTML = `<i class="bi ${inList ? 'bi-check-lg' : 'bi-plus-lg'}"></i>`
   btn.title = inList ? 'V seznamu' : 'Přidat do seznamu'
   btn.setAttribute('aria-label', btn.title)
@@ -121,11 +135,11 @@ function renderHeroDots() {
   const wrap = document.getElementById('hero-dots')
   wrap.innerHTML = heroMovies.map((m, i) =>
     `<button class="hero-dot" role="tab" data-idx="${i}" aria-label="${escapeHtml(m.title || m.name)}"></button>`).join('')
-  wrap.addEventListener('click', e => {
-    const dot = e.target.closest('.hero-dot')
-    if (dot) setHero(parseInt(dot.dataset.idx, 10))
-  })
 }
+document.getElementById('hero-dots').addEventListener('click', e => {
+  const dot = e.target.closest('.hero-dot')
+  if (dot) setHero(parseInt(dot.dataset.idx, 10))
+})
 
 function scheduleNext() {
   clearTimeout(heroTimer)
@@ -151,31 +165,5 @@ heroEl.addEventListener('mouseleave', () => pauseHero(false))
 heroEl.addEventListener('focusin', () => pauseHero(true))
 heroEl.addEventListener('focusout', e => { if (!heroEl.contains(e.relatedTarget)) pauseHero(false) })
 document.addEventListener('visibilitychange', () => pauseHero(document.hidden))
-
-// Ambient glow: average colour of a tiny copy of the backdrop (TMDB serves CORS headers).
-function tintAmbient(movie) {
-  if (window.IS_TV) return
-  const img = new Image()
-  img.crossOrigin = 'anonymous'
-  img.onload = () => {
-    try {
-      const c = document.createElement('canvas')
-      c.width = 12; c.height = 7
-      const ctx = c.getContext('2d')
-      ctx.drawImage(img, 0, 0, 12, 7)
-      const d = ctx.getImageData(0, 0, 12, 7).data
-      let r = 0, g = 0, b = 0, n = 0
-      for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++ }
-      r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n)
-      // Boost saturation a little so the glow reads as colour, not grey.
-      const max = Math.max(r, g, b), min = Math.min(r, g, b)
-      const k = max === min ? 1 : Math.min(1.8, 140 / (max - min + 20))
-      const mid = (max + min) / 2
-      const s = v => Math.max(0, Math.min(255, Math.round(mid + (v - mid) * k)))
-      document.getElementById('ambient').style.setProperty('--ambient', `rgba(${s(r)},${s(g)},${s(b)},0.35)`)
-    } catch (e) {}
-  }
-  img.src = tmdbImg(movie.backdrop_path, 'w300')
-}
 
 loadHeroMovies()

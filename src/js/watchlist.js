@@ -1,6 +1,8 @@
 // ================= CONTINUE WATCHING =================
 
+let _continueSeq = 0
 async function renderContinueWatching() {
+  const seq = ++_continueSeq
   const section   = document.getElementById('continue-watching-section')
   const container = document.getElementById('continue-watching-movies')
   if (!section || !container) return
@@ -14,11 +16,13 @@ async function renderContinueWatching() {
     const seconds  = isObj ? val.seconds  : val
     const duration = isObj ? val.duration : null
     if (!seconds || seconds <= 30) return
-    const tmdbId       = (isObj && val.tmdbId != null) ? val.tmdbId : parseInt(key, 10)
+    // "u:…" = a video TMDB doesn't know: no picture or details, but it can be resumed.
+    const unmatched    = key.indexOf('u:') === 0
+    const tmdbId       = unmatched ? 0 : (isObj && val.tmdbId != null) ? val.tmdbId : parseInt(key, 10)
     const episodeLabel = isObj ? (val.episodeLabel || null) : null
     const mediaType    = isObj ? (val.mediaType || 'movie') : 'movie'
     // Hide finished movies, but never hide an in-progress episode just because the show is "watched".
-    if (!episodeLabel && isWatched(tmdbId, mediaType)) return
+    if (!unmatched && !episodeLabel && isWatched(tmdbId, mediaType)) return
     if (duration && (seconds / duration) >= 0.9) return
     if (isObj && val.finished) return                 // episode marked watched
 
@@ -40,14 +44,28 @@ async function renderContinueWatching() {
     }))
   })
 
-  if (!items.length) { section.style.display = 'none'; return }
+  if (!items.length) { section.style.display = 'none'; container.innerHTML = ''; return }
 
   // Most recently watched first.
   items.sort((a, b) => String(b._updatedAt || '').localeCompare(String(a._updatedAt || '')))
 
-  // Fill in rating/year/runtime for items that lack them (one TMDB call each, cached server-side).
-  await Promise.all(items.map(async m => {
-    if (m.vote_average && (m._duration || m.runtime)) return
+  const draw = () => {
+    if (seq !== _continueSeq) return
+    const focused = document.activeElement && container.contains(document.activeElement) ? document.activeElement.dataset.key : null
+    section.style.display = 'block'
+    container.innerHTML = items.map((m, i) => buildCard(m, { index: i, variant: 'continue', remove: 'continue', removeTitle: 'Odebrat z Pokračovat' })).join('')
+    if (focused) {
+      const again = Array.prototype.find.call(container.children, c => c.dataset.key === focused)
+      if (again) again.focus({ preventScroll: true })
+    }
+    if (window.updateRowArrows) window.updateRowArrows(container)
+  }
+
+  // Fill in the wide picture, rating and runtime (one TMDB call each, cached server-side).
+  // The row doesn't wait for a slow answer: it shows after 1.5 s and fills in later.
+  let filled = false
+  const fill = Promise.all(items.map(async m => {
+    if (!m.id) return
     try {
       const r = await fetch(`/tmdb/details?id=${m.id}&type=${m.media_type || 'movie'}`)
       if (!r.ok) return
@@ -57,18 +75,19 @@ async function renderContinueWatching() {
       m.release_date   = m.release_date || d.release_date
       m.first_air_date = m.first_air_date || d.first_air_date
       m.poster_path    = m.poster_path  || d.poster_path
+      m.backdrop_path  = m.backdrop_path || d.backdrop_path
     } catch (e) {}
-  }))
-
-  section.style.display = 'block'
-  container.innerHTML = items.map((m, i) => buildCard(m, { index: i, variant: 'continue', remove: 'continue', removeTitle: 'Odebrat z Pokračovat' })).join('')
-  if (window.updateRowArrows) window.updateRowArrows(container)
+  })).then(() => { filled = true })
+  await Promise.race([fill, new Promise(r => setTimeout(r, 1500))])
+  draw()
+  if (!filled) fill.then(draw)
 }
 
 // Remove a single title/episode from Continue Watching (deletes its progress entry).
 window.removeFromContinue = async function (key) {
   const profileId = getActiveProfileId()
   if (profileId === 'default') return
+  FilmBoxProgress.clear(profileId, key)
   try {
     await fetch(`/api/profiles/${profileId}/progress/${encodeURIComponent(key)}`, { method: 'DELETE' })
   } catch (e) {}
@@ -83,6 +102,7 @@ const DEFAULT_LIST_ID = 'default'
 const defaultLists = () => [{ id: DEFAULT_LIST_ID, name: 'Můj seznam', movies: [] }]
 let activeListId = DEFAULT_LIST_ID
 let _listsCache = null
+let _listsProfile = null        // whose lists _listsCache really holds; null = not loaded from the server
 let _wlExplicitlyOpen = false   // keep the section visible (for list management) even when empty
 
 function getLists() {
@@ -92,26 +112,48 @@ function getLists() {
 
 async function _loadLists() {
   const profileId = getActiveProfileId()
+  _listsProfile = null
   if (profileId === 'default') { _listsCache = defaultLists(); return }
   try {
     const res = await fetch(`/api/profiles/${profileId}/watchlists`)
-    const lists = res.ok ? await res.json() : null
+    if (!res.ok) throw new Error('HTTP ' + res.status)
+    const lists = await res.json()
+    if (profileId !== getActiveProfileId()) return
     _listsCache = Array.isArray(lists) && lists.length ? lists : defaultLists()
+    _listsProfile = profileId
   } catch (e) {
-    _listsCache = defaultLists()
+    // Unknown, not empty: saveLists() refuses to write until a load succeeds.
+    if (profileId === getActiveProfileId()) _listsCache = defaultLists()
   }
   if (!getListById(activeListId)) activeListId = DEFAULT_LIST_ID
 }
 
+// The PUT replaces every list on the server, so it must only ever start from lists
+// that were really loaded — otherwise one failed load would wipe them all.
 function saveLists(lists) {
-  _listsCache = lists
   const profileId = getActiveProfileId()
   if (profileId === 'default') { showToast('Nejprve si vyberte profil'); return }
-  fetch(`/api/profiles/${profileId}/watchlists`, jsonBody('PUT', lists)).catch(() => {})
+  if (_listsProfile !== profileId) {
+    setTimeout(() => {
+      showToast('Seznamy se nepodařilo načíst, změna se neuložila. Zkuste to znovu.', 4200)
+      window.reloadWatchlist()
+    }, 0)
+    return
+  }
+  _listsCache = lists
+  fetch(`/api/profiles/${profileId}/watchlists`, jsonBody('PUT', lists))
+    .then(res => { if (!res.ok) throw new Error('HTTP ' + res.status) })
+    .catch(() => {
+      showToast('Seznam se nepodařilo uložit', 4200)
+      window.reloadWatchlist()
+    })
 }
 
 function getListById(id) { return getLists().find(l => l.id === id) || null }
-function isInAnyList(movieId) { return getLists().some(l => l.movies.some(m => m.id === movieId)) }
+// TMDB numbers films and series separately, so the same id can be both.
+function mediaTypeOf(m) { return m.media_type || (m.title ? 'movie' : 'tv') }
+function isSameTitle(m, id, type) { return m.id === id && (!type || mediaTypeOf(m) === type) }
+function isInAnyList(id, type) { return getLists().some(l => l.movies.some(m => isSameTitle(m, id, type))) }
 
 // Only keep what a card needs — list entries are stored in the profile JSON.
 function slimMovie(m) {
@@ -126,7 +168,7 @@ function toggleMovieInList(listId, movie) {
   const lists = getLists()
   const list  = lists.find(l => l.id === listId)
   if (!list) return false
-  const idx = list.movies.findIndex(m => m.id === movie.id)
+  const idx = list.movies.findIndex(m => isSameTitle(m, movie.id, mediaTypeOf(movie)))
   if (idx >= 0) {
     list.movies.splice(idx, 1)
     saveLists(lists)
@@ -261,11 +303,11 @@ function renderWatchlist() {
   if (window.updateRowArrows) window.updateRowArrows(container)
 }
 
-window.removeFromCurrentList = function (movieId) {
+window.removeFromCurrentList = function (movieId, type) {
   const lists = getLists()
   const list  = lists.find(l => l.id === activeListId)
   if (!list) return
-  list.movies = list.movies.filter(m => m.id !== movieId)
+  list.movies = list.movies.filter(m => !isSameTitle(m, movieId, type))
   saveLists(lists)
   renderWatchlist()
   showToast('Odebráno ze seznamu')
@@ -300,7 +342,7 @@ function closeWlModal() {
 function renderWlModalLists() {
   const container = document.getElementById('wl-modal-lists')
   container.innerHTML = getLists().map(l => {
-    const inList = wlModalMovie ? l.movies.some(m => m.id === wlModalMovie.id) : false
+    const inList = wlModalMovie ? l.movies.some(m => isSameTitle(m, wlModalMovie.id, mediaTypeOf(wlModalMovie))) : false
     return `
       <div class="wl-list-item" tabindex="0" role="checkbox" aria-checked="${inList}" data-toggle="${escapeHtml(l.id)}">
         <div class="wl-list-item-left">

@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#07070a" />
+  <meta name="theme-color" content="#08080b" />
   <title>FilmBox</title>
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png">
@@ -12,7 +12,9 @@
   <link rel="manifest" href="manifest.webmanifest">
 
   <link rel="preconnect" href="https://image.tmdb.org" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+  <link rel="preload" href="vendor/files/sofia-sans-extra-condensed-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="vendor/fonts.css" />
+  <link rel="stylesheet" href="vendor/icons.css" />
 
   <link rel="stylesheet" href="css/base.css" />
   <link rel="stylesheet" href="css/navbar.css" />
@@ -25,12 +27,13 @@
   <link rel="stylesheet" href="css/footer.css" />
   <link rel="stylesheet" href="css/features.css" />
   <link rel="stylesheet" href="css/responsive.css" />
+  <script src="js/appearance.js"></script>
 </head>
 
 <body class="dark">
 
-  <!-- Ambient page glow (tinted from the current hero slide) -->
-  <div class="ambient" id="ambient" aria-hidden="true"></div>
+  <!-- Page light, coloured by the film in focus (ambient.js) -->
+  <canvas class="ambient" id="ambient" aria-hidden="true"></canvas>
 
   <!-- ── Intro ── -->
   <div id="intro-screen" aria-hidden="true">
@@ -51,6 +54,7 @@
       <button id="add-profile-btn" class="btn btn-ghost profile-add-btn">
         <i class="bi bi-plus-lg"></i> Přidat profil
       </button>
+      <button id="profile-cancel-btn" class="btn btn-ghost profile-add-btn" hidden>Zpět</button>
     </div>
   </div>
 
@@ -88,18 +92,16 @@
         <a href="#" class="nav-link" data-target="watchlist-section" id="nav-watchlist">Můj seznam</a>
         <a href="#" class="nav-link" data-target="section-popular">Populární</a>
         <a href="#" class="nav-link" data-target="section-trending">Trendy</a>
-        <a href="#" class="nav-link" data-target="section-top-rated">Nejlépe hodnocené</a>
+        <a href="#" class="nav-link" data-target="section-top-rated">Nejlepší</a>
       </nav>
 
       <div class="actions">
+        <span id="tv-clock" class="tv-clock" aria-hidden="true"></span>
         <div class="search-wrapper" id="search-wrapper">
           <div class="search-bar">
             <i class="bi bi-search search-icon"></i>
-            <input type="text" id="search-input" placeholder="Filmy a seriály" autocomplete="off" spellcheck="false" />
-            <div class="search-mode" id="search-mode" role="group" aria-label="Kde hledat">
-              <button type="button" data-mode="tmdb" class="active" aria-pressed="true" title="Hledat filmy a seriály (TMDB)">TMDB</button>
-              <button type="button" data-mode="sources" aria-pressed="false" title="Hledat přímo na prehraj.to, FastShare a Sledujteto"><i class="bi bi-collection-play"></i>Zdroje</button>
-            </div>
+            <input type="text" id="search-input" placeholder="Film, seriál nebo herec" autocomplete="off" spellcheck="false" aria-label="Hledat" />
+
           </div>
           <button id="search-close-mobile" class="icon-btn" aria-label="Zavřít hledání"><i class="bi bi-x-lg"></i></button>
           <div id="search-results" class="search-results" role="listbox"></div>
@@ -127,7 +129,7 @@
       <div class="hero-shade"></div>
     </div>
     <div class="hero-content" id="hero-content">
-      <span class="hero-badge"><i class="bi bi-fire"></i> Nejsledovanější tento týden</span>
+      <span class="hero-badge" id="hero-badge">Nejsledovanější tento týden</span>
       <h2 id="hero-title" class="hero-title skeleton-text">Načítání…</h2>
       <div class="hero-meta" id="hero-meta"></div>
       <p id="hero-description" class="hero-desc"></p>
@@ -150,18 +152,35 @@
     </button>
 
     <!-- Search results (shown after pressing Enter in search) -->
-    <section class="row-section" id="search-movies-section" style="display:none">
+    <div id="search-home"><section class="row-section" id="search-movies-section" style="display:none">
       <div class="row-header">
         <div>
           <h3 id="search-results-title">Výsledky hledání</h3>
           <p id="search-results-sub"></p>
         </div>
         <div class="row-actions">
-          <button id="direct-search-movies" class="btn btn-ghost btn-sm"><i class="bi bi-collection-play"></i> Hledat přímo na zdrojích</button>
           <button id="clear-search-movies" class="btn btn-ghost btn-sm"><i class="bi bi-x-lg"></i> Zavřít</button>
         </div>
       </div>
+      <div class="search-filters" id="search-filters"></div>
+      <div class="search-block" id="search-people-block" style="display:none">
+        <h4 class="block-title">Lidé</h4>
+        <div class="row row-compact" data-row><div class="row-track" id="search-people"></div></div>
+      </div>
       <div class="card-grid" id="search-movies"></div>
+      <div class="search-block parent-only" id="search-sources-block" style="display:none">
+        <div class="search-block-head">
+          <div><h4 class="block-title">Přímo na zdrojích</h4><p id="search-sources-sub"></p></div>
+          <button id="direct-search-movies" class="btn btn-ghost btn-sm"><i class="bi bi-list-ul"></i> Všechny a filtry</button>
+        </div>
+        <div class="search-sources" id="search-sources"></div>
+      </div>
+    </section></div>
+
+    <!-- The household's own films from a disk on the server (library.js) -->
+    <section class="row-section parent-only" id="library-section" style="display:none">
+      <div class="row-header"><div><h3>Moje knihovna</h3></div></div>
+      <div class="row" data-row><div class="row-track" id="library-movies"></div></div>
     </section>
 
     <!-- Saved on the server (saved.js / downloads.js): plays from there -->
@@ -179,7 +198,6 @@
       <div class="row-header">
         <div>
           <h3>Pokračovat ve sledování</h3>
-          <p>Tam, kde jste skončili</p>
         </div>
       </div>
       <div class="row" data-row><div class="row-track" id="continue-watching-movies"></div></div>
@@ -190,7 +208,6 @@
       <div class="row-header">
         <div>
           <h3>Nové díly</h3>
-          <p>Seriály, které sledujete, mají nové epizody</p>
         </div>
       </div>
       <div class="row" data-row><div class="row-track" id="new-episodes-movies"></div></div>
@@ -210,12 +227,17 @@
     <!-- "Protože jste sledovali X" / "Protože se vám líbilo X" (recommend.js) -->
     <div id="because-rows"></div>
 
+    <!-- Popular titles on the services this profile pays for (services.js) -->
+    <section class="row-section" id="services-section" style="display:none">
+      <div class="row-header"><div><h3>Ve vašem předplatném</h3><p id="services-sub"></p></div></div>
+      <div class="row" data-row><div class="row-track" id="services-movies"></div></div>
+    </section>
+
     <!-- ── Coming soon: premieres + next episodes from the profile's lists (upcoming.js) ── -->
     <section class="row-section" id="upcoming-section" style="display:none" data-nav-controls>
       <div class="row-header">
         <div>
           <h3>Brzy vyjde</h3>
-          <p>Premiéry a nové díly z vašich seznamů a seriálů</p>
         </div>
         <div class="row-actions">
           <button id="upcoming-calendar-btn" class="btn btn-ghost btn-sm"><i class="bi bi-calendar3"></i> Kalendář</button>
@@ -229,7 +251,6 @@
       <div class="row-header">
         <div>
           <h3>Můj seznam</h3>
-          <p>Filmy a seriály, které chcete vidět</p>
         </div>
         <div class="row-tools wl-header-actions">
           <div class="wl-inline-new hidden" id="wl-inline-new">
@@ -249,17 +270,21 @@
       <div class="row-header">
         <div>
           <h3>Oblíbené</h3>
-          <p>Vaše oblíbené filmy a seriály</p>
         </div>
       </div>
       <div class="row" data-row><div class="row-track" id="favorites-movies"></div></div>
     </section>
 
+    <!-- ── This week's ten most watched, with their place (cards.js) ── -->
+    <section class="row-section" id="section-top10" style="display:none">
+      <div class="row-header"><div><h3>Top 10 tento týden</h3></div></div>
+      <div class="row" data-row><div class="row-track top10-track" id="top10-movies"></div></div>
+    </section>
+
     <section class="row-section catalog" id="section-popular">
       <div class="row-header">
         <div>
-          <h3>Populární</h3>
-          <p>Nejnavštěvovanější filmy <span class="loaded-count" id="count-popular"></span></p>
+          <h3>Populární <span class="loaded-count" id="count-popular"></span></h3>
         </div>
         <div class="segmented sort-tabs" data-grid="popular-movies">
           <button class="sort-tab active" data-sort="default">Výchozí</button>
@@ -274,8 +299,7 @@
     <section class="row-section catalog" id="section-trending">
       <div class="row-header">
         <div>
-          <h3>Trendy</h3>
-          <p>O čem se tento týden mluví <span class="loaded-count" id="count-trending"></span></p>
+          <h3>Trendy <span class="loaded-count" id="count-trending"></span></h3>
         </div>
         <div class="segmented sort-tabs" data-grid="trending">
           <button class="sort-tab active" data-sort="default">Výchozí</button>
@@ -290,8 +314,7 @@
     <section class="row-section catalog" id="section-top-rated">
       <div class="row-header">
         <div>
-          <h3>Nejlépe hodnocené</h3>
-          <p>Klasiky, které stojí za to <span class="loaded-count" id="count-top-rated"></span></p>
+          <h3>Nejlépe hodnocené <span class="loaded-count" id="count-top-rated"></span></h3>
         </div>
         <div class="segmented sort-tabs" data-grid="top-rated">
           <button class="sort-tab active" data-sort="default">Výchozí</button>
@@ -322,6 +345,7 @@
           <p id="browse-sub">Filmy a seriály podle žánru a období</p>
         </div>
         <div class="row-tools">
+          <button class="chip browse-mine" id="browse-mine" aria-pressed="false" style="display:none"><i class="bi bi-check2-circle"></i> V mém předplatném</button>
           <div class="segmented" id="browse-type">
             <button class="active" data-type="movie"><i class="bi bi-film"></i> Filmy</button>
             <button data-type="tv"><i class="bi bi-tv"></i> Seriály</button>
@@ -383,10 +407,20 @@
     </div>
   </footer>
 
+  <!-- ── Search on a TV: letters on the left, results beside them (search-tv.js) ── -->
+  <div id="tv-search" class="sheet-modal tv-search hidden" role="dialog" aria-modal="true" aria-label="Hledání">
+    <div class="tv-search-side" data-nav-side>
+      <div class="tv-search-field"><i class="bi bi-search"></i><input type="text" id="tv-search-input" placeholder="Film, seriál nebo herec" autocomplete="off" spellcheck="false" aria-label="Hledat"></div>
+      <div class="tv-keys" id="tv-keys"></div>
+      <div class="tv-search-history" id="tv-search-history"></div>
+    </div>
+    <div class="tv-search-results" id="tv-search-results" data-nav-main></div>
+  </div>
+
   <!-- ── Detail modal ── -->
   <div id="detail-modal" class="sheet-modal hidden" role="dialog" aria-modal="true" aria-labelledby="detail-title">
     <div class="sheet-backdrop" data-close></div>
-    <div class="sheet">
+    <div class="sheet detail-sheet">
       <button class="sheet-close" data-close aria-label="Zavřít"><i class="bi bi-x-lg"></i></button>
       <div class="detail-hero">
         <img id="detail-backdrop" class="detail-backdrop-img" alt="" />
@@ -404,7 +438,7 @@
             <p id="detail-meta" class="detail-meta"></p>
             <div class="detail-actions">
               <button id="detail-play-btn" class="btn btn-primary"><i class="bi bi-play-fill"></i> Přehrát</button>
-              <button id="detail-trailer-btn" class="btn btn-glass"><i class="bi bi-youtube"></i> Trailer</button>
+              <button id="detail-trailer-btn" class="btn btn-glass"><i class="bi bi-camera-reels"></i> Trailer</button>
               <button id="detail-wl-btn" class="btn btn-glass"><i class="bi bi-bookmark"></i> Přidat</button>
               <button id="detail-fav-btn" class="btn btn-glass btn-icon-only" aria-label="Oblíbit"><i class="bi bi-heart"></i></button>
               <button id="detail-watched-btn" class="btn btn-glass btn-icon-only" aria-label="Označit jako zhlédnuté"><i class="bi bi-check-circle"></i></button>
@@ -412,6 +446,7 @@
             </div>
           </div>
         </div>
+        <div id="detail-owned" class="detail-owned" style="display:none"></div>
         <p id="detail-overview" class="detail-overview"></p>
         <!-- Where else it streams in Czechia (TMDB / JustWatch) -->
         <div id="detail-providers" class="detail-block detail-providers" style="display:none"></div>
@@ -459,8 +494,21 @@
         <button id="prehraj-query-btn" class="btn btn-primary btn-sm">Hledat</button>
         <div id="prehraj-suggest" class="source-suggest" role="listbox"></div>
       </div>
+      <div class="source-local" id="prehraj-local"></div>
       <div class="chip-row source-filters" id="prehraj-filters"></div>
       <div id="prehraj-modal-content" class="source-list"></div>
+    </div>
+  </div>
+
+  <!-- ── Episodes of one series from the library ── -->
+  <div id="library-modal" class="overlay-modal hidden" role="dialog" aria-modal="true" aria-labelledby="library-title">
+    <div class="overlay-backdrop" data-close></div>
+    <div class="overlay-card source-card">
+      <div class="source-header">
+        <div><h3 id="library-title"></h3><p id="library-sub"></p></div>
+        <button class="sheet-close static" data-close aria-label="Zavřít"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="source-list" id="library-list"></div>
     </div>
   </div>
 
@@ -503,7 +551,7 @@
         <img id="actor-photo" src="" alt="" style="display:none">
         <div id="actor-photo-placeholder" class="cast-placeholder actor-photo-placeholder"><i class="bi bi-person"></i></div>
         <div>
-          <span class="eyebrow">Herec / herečka</span>
+          <span class="eyebrow" id="actor-role"></span>
           <h2 id="actor-name"></h2>
           <p id="actor-bio" class="actor-bio"></p>
         </div>
@@ -661,16 +709,30 @@
     </div>
   </div>
 
-  <!-- ── Settings modal ── -->
-  <div id="settings-modal" class="overlay-modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-    <div class="overlay-backdrop" data-close></div>
-    <div class="overlay-card settings-inner">
-      <div class="overlay-header">
-        <h3 id="settings-title">Nastavení profilu</h3>
-        <button class="sheet-close static" data-close aria-label="Zavřít"><i class="bi bi-x-lg"></i></button>
+  <!-- ── Settings: a screen of its own, categories on the left (settings.js) ── -->
+  <div id="settings-modal" class="sheet-modal settings-screen hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="settings-nav" data-nav-side>
+      <h2 id="settings-title">Nastavení</h2>
+      <div class="settings-tabs" role="tablist">
+        <button class="settings-tab" role="tab" data-panel="profil" aria-controls="panel-profil"><i class="bi bi-person-circle"></i>Profil</button>
+        <button class="settings-tab" role="tab" data-panel="vzhled" aria-controls="panel-vzhled"><i class="bi bi-palette"></i>Vzhled</button>
+        <button class="settings-tab" role="tab" data-panel="prehravani" aria-controls="panel-prehravani"><i class="bi bi-play-circle"></i>Přehrávání</button>
+        <button class="settings-tab" role="tab" data-panel="zdroje" aria-controls="panel-zdroje"><i class="bi bi-collection-play"></i>Zdroje</button>
+        <button class="settings-tab" role="tab" data-panel="rodina" aria-controls="panel-rodina"><i class="bi bi-people"></i>Rodina</button>
+        <button class="settings-tab parent-only" role="tab" data-panel="server" aria-controls="panel-server"><i class="bi bi-hdd-rack"></i>Server</button>
       </div>
-
-      <div class="settings-body">
+    </div>
+    <button class="sheet-close settings-close" data-close aria-label="Zavřít"><i class="bi bi-x-lg"></i></button>
+    <div class="settings-main" data-nav-main>
+      <div class="settings-panel" id="panel-profil" role="tabpanel" hidden>
+        <h3>Profil</h3>
+        <section class="settings-section">
+          <label class="settings-label" for="settings-name-input">Jméno</label>
+          <div class="settings-inline">
+            <input type="text" id="settings-name-input" class="field" maxlength="30" placeholder="Jméno profilu" />
+            <button id="settings-name-save" class="btn btn-primary btn-sm">Uložit</button>
+          </div>
+        </section>
         <section class="settings-section">
           <span class="settings-label">Profilový obrázek</span>
           <div class="settings-picture-row">
@@ -682,15 +744,35 @@
             </div>
           </div>
         </section>
-
         <section class="settings-section">
-          <label class="settings-label" for="settings-name-input">Jméno</label>
+          <label class="settings-label" for="settings-ntfy">Upozornění na nové díly <span id="settings-ntfy-status" class="settings-hint"></span></label>
           <div class="settings-inline">
-            <input type="text" id="settings-name-input" class="field" maxlength="30" placeholder="Jméno profilu" />
-            <button id="settings-name-save" class="btn btn-primary btn-sm">Uložit</button>
+            <input id="settings-ntfy" class="field" maxlength="64" placeholder="téma, např. filmbox-vlada-7k2m9" autocomplete="off" spellcheck="false" />
+            <button id="settings-ntfy-save" class="btn btn-primary btn-sm">Uložit</button>
           </div>
+          <div class="settings-inline settings-buttons">
+            <button id="settings-ntfy-new" class="btn btn-ghost btn-sm"><i class="bi bi-shuffle"></i> Vymyslet téma</button>
+            <button id="settings-ntfy-test" class="btn btn-ghost btn-sm"><i class="bi bi-bell"></i> Poslat zkoušku</button>
+          </div>
+          <p class="settings-hint">Do telefonu si nainstalujte aplikaci <b>ntfy</b> (Android i iPhone, zdarma, bez registrace), klepněte na <b>+</b> a přihlaste se k odběru stejného tématu. Když u seriálu, který sledujete, vyjde nový díl, přijde upozornění. Téma je jako heslo — ať je neuhodnutelné. Prázdné = vypnuto.</p>
         </section>
-
+        <section class="settings-section">
+          <span class="settings-label">Moje data</span>
+          <div class="settings-inline settings-buttons">
+            <button id="settings-stats" class="btn btn-ghost btn-sm"><i class="bi bi-bar-chart"></i> Statistiky</button>
+            <button id="settings-export" class="btn btn-ghost btn-sm"><i class="bi bi-download"></i> Exportovat</button>
+            <button id="settings-wipe" class="btn btn-ghost btn-sm"><i class="bi bi-eraser"></i> Vymazat data</button>
+          </div>
+          <p class="settings-hint">Export stáhne vaše oblíbené, sledované, seznamy a průběh jako JSON. Vymazání ponechá profil, ale smaže jeho knihovnu.</p>
+        </section>
+        <section class="settings-section">
+          <button id="settings-delete" class="btn btn-danger"><i class="bi bi-trash"></i> Smazat tento profil</button>
+        </section>
+      </div>
+      <div class="settings-panel wide" id="panel-vzhled" role="tabpanel" hidden>
+        <h3>Vzhled</h3>
+        <div class="look-grid">
+          <div class="look-controls">
         <section class="settings-section">
           <span class="settings-label">Motiv</span>
           <div class="segmented settings-theme-options">
@@ -698,69 +780,55 @@
             <button class="settings-theme-option" data-theme="light"><i class="bi bi-sun"></i> Světlý</button>
           </div>
         </section>
-
         <section class="settings-section">
-          <span class="settings-label">Dětský profil</span>
-          <label class="settings-toggle">
-            <input type="checkbox" id="settings-kids" />
-            <span class="switch" aria-hidden="true"></span>
-            <span>Jen pohádky, animované a rodinné filmy a seriály (bez hororů, thrillerů, krimi a válečných)</span>
-          </label>
-          <p class="settings-hint">Z dětského profilu do ostatních (i jeho vypnutí) pustí jen rodičovský PIN, pokud je nastavený.</p>
+          <span class="settings-label">Barva</span>
+          <div class="swatches settings-choice" data-setting="accent" id="settings-accent"></div>
         </section>
-
-        <section class="settings-section parent-only">
-          <span class="settings-label">Rodičovský PIN <span id="settings-parent-status" class="settings-hint"></span></span>
-          <div class="settings-inline settings-buttons">
-            <button id="settings-parent-set" class="btn btn-ghost btn-sm"><i class="bi bi-shield-lock"></i> Nastavit</button>
-            <button id="settings-parent-remove" class="btn btn-ghost btn-sm" hidden><i class="bi bi-x-lg"></i> Odebrat</button>
-          </div>
-          <p class="settings-hint">Jeden PIN pro celou domácnost: hlídá odchod z dětských profilů.</p>
-        </section>
-
         <section class="settings-section">
-          <label class="settings-label" for="settings-pin-input">PIN profilu <span id="settings-pin-status" class="settings-hint"></span></label>
-          <div class="settings-inline">
-            <input type="password" id="settings-pin-input" class="field" inputmode="numeric" maxlength="4" placeholder="4 číslice" pattern="\d{4}" />
-            <button id="settings-pin-save" class="btn btn-primary btn-sm">Nastavit</button>
-            <button id="settings-pin-remove" class="btn btn-ghost btn-sm">Odebrat</button>
-          </div>
+          <span class="settings-label">Velikost plakátů</span>
+          <div class="segmented settings-choice" data-setting="cardSize"><button data-value="small">Malé</button><button data-value="medium">Střední</button><button data-value="large">Velké</button></div>
         </section>
-
         <section class="settings-section">
-          <span class="settings-label">Předvolby</span>
+          <span class="settings-label">Velikost textu</span>
+          <div class="segmented settings-choice" data-setting="textSize"><button data-value="normal">Běžný</button><button data-value="large">Větší</button><button data-value="xlarge">Největší</button></div>
+        </section>
+        <section class="settings-section">
+          <span class="settings-label">Barevné světlo na pozadí</span>
+          <div class="segmented settings-choice" data-setting="glow"><button data-value="off">Vypnuto</button><button data-value="soft">Jemné</button><button data-value="normal">Běžné</button><button data-value="strong">Silné</button></div>
+        </section>
+        <section class="settings-section">
+          <span class="settings-label">Pohyb</span>
           <label class="settings-toggle">
             <input type="checkbox" id="settings-reduce-motion" />
             <span class="switch" aria-hidden="true"></span>
             <span>Omezit animace</span>
           </label>
-          <label class="settings-toggle">
-            <input type="checkbox" id="settings-autoplay" />
-            <span class="switch" aria-hidden="true"></span>
-            <span>Automaticky přehrávat upoutávky</span>
-          </label>
-          <label class="settings-toggle">
-            <input type="checkbox" id="settings-previews" />
-            <span class="switch" aria-hidden="true"></span>
-            <span>Přehrávat ukázky při procházení (bez zvuku, ne na TV)</span>
-          </label>
         </section>
-
         <section class="settings-section">
-          <span class="settings-label">Přehrávání</span>
-          <span class="settings-sublabel">Zvuk — který zdroj nabídnout jako první</span>
+          <span class="settings-label">Řady na úvodní stránce</span>
+          <div id="settings-rows"></div>
+          <div class="settings-inline settings-buttons" style="margin-top:14px"><button id="settings-rows-reset" class="btn btn-ghost btn-sm"><i class="bi bi-arrow-counterclockwise"></i> Vrátit výchozí pořadí</button></div>
+        </section>
+          </div>
+          <div class="look-side"><div class="look-preview" id="look-preview" aria-hidden="true"></div></div>
+        </div>
+      </div>
+      <div class="settings-panel" id="panel-prehravani" role="tabpanel" hidden>
+        <h3>Přehrávání</h3>
+        <section class="settings-section">
+          <span class="settings-label">Který zvuk nabídnout první</span>
           <div class="segmented settings-choice" data-setting="audioPref">
             <button data-value="dub"><i class="bi bi-mic"></i> CZ dabing</button>
             <button data-value="original"><i class="bi bi-badge-cc"></i> Originál</button>
             <button data-value="any">Nezáleží</button>
           </div>
-          <span class="settings-sublabel">Kvalita zdroje</span>
+          <span class="settings-label">Kvalita</span>
           <div class="segmented settings-choice" data-setting="qualityPref">
             <button data-value="2160">4K</button>
             <button data-value="1080">1080p</button>
             <button data-value="720">720p <span class="settings-hint">šetří data</span></button>
           </div>
-          <span class="settings-sublabel">Titulky při spuštění</span>
+          <span class="settings-label">Titulky při spuštění</span>
           <div class="chip-row settings-choice" data-setting="subLang">
             <button class="chip" data-value="device">Jako minule</button>
             <button class="chip" data-value="off">Vypnuté</button>
@@ -774,40 +842,73 @@
             <span>Po 3 epizodách v řadě se zeptat „Sledujete ještě?“</span>
           </label>
         </section>
-
         <section class="settings-section">
-          <label class="settings-label" for="settings-ntfy">Upozornění na nové díly <span id="settings-ntfy-status" class="settings-hint"></span></label>
+          <span class="settings-label">Upoutávky a ukázky</span>
+          <label class="settings-toggle">
+            <input type="checkbox" id="settings-autoplay" />
+            <span class="switch" aria-hidden="true"></span>
+            <span>Automaticky přehrávat upoutávky</span>
+          </label>
+          <label class="settings-toggle">
+            <input type="checkbox" id="settings-previews" />
+            <span class="switch" aria-hidden="true"></span>
+            <span>Přehrávat ukázky při procházení (bez zvuku, ne na TV)</span>
+          </label>
+        </section>
+      </div>
+      <div class="settings-panel" id="panel-zdroje" role="tabpanel" hidden>
+        <h3>Zdroje</h3>
+        <section class="settings-section">
+          <span class="settings-label">Moje předplatné</span>
+          <div class="service-grid" id="settings-services"></div>
+          <p class="settings-hint">U filmu pak uvidíte, že ho máte zaplacený, a na úvodní stránce přibude řada s tím, co na těchto službách běží.</p>
+        </section>
+        <section class="settings-section parent-only">
+          <span class="settings-label">Kde hledat videa</span>
+          <div class="chip-row settings-choice-sites" id="settings-sites"></div>
+        </section>
+        <section class="settings-section parent-only">
+          <span class="settings-label">Moje knihovna</span>
+          <p class="settings-hint" id="settings-library-status"></p>
+          <div class="settings-inline settings-buttons" style="margin-top:14px"><button id="settings-library-scan" class="btn btn-ghost btn-sm"><i class="bi bi-arrow-repeat"></i> Prohledat znovu</button></div>
+        </section>
+      </div>
+      <div class="settings-panel" id="panel-rodina" role="tabpanel" hidden>
+        <h3>Rodina</h3>
+        <section class="settings-section">
+          <span class="settings-label">Dětský profil</span>
+          <label class="settings-toggle">
+            <input type="checkbox" id="settings-kids" />
+            <span class="switch" aria-hidden="true"></span>
+            <span>Jen pohádky, animované a rodinné filmy a seriály (bez hororů, thrillerů, krimi a válečných)</span>
+          </label>
+          <p class="settings-hint">Z dětského profilu do ostatních (i jeho vypnutí) pustí jen rodičovský PIN, pokud je nastavený.</p>
+        </section>
+        <section class="settings-section parent-only">
+          <span class="settings-label">Rodičovský PIN <span id="settings-parent-status" class="settings-hint"></span></span>
+          <div class="settings-inline settings-buttons">
+            <button id="settings-parent-set" class="btn btn-ghost btn-sm"><i class="bi bi-shield-lock"></i> Nastavit</button>
+            <button id="settings-parent-remove" class="btn btn-ghost btn-sm" hidden><i class="bi bi-x-lg"></i> Odebrat</button>
+          </div>
+          <p class="settings-hint">Jeden PIN pro celou domácnost: hlídá odchod z dětských profilů.</p>
+        </section>
+        <section class="settings-section">
+          <label class="settings-label" for="settings-pin-input">PIN profilu <span id="settings-pin-status" class="settings-hint"></span></label>
           <div class="settings-inline">
-            <input id="settings-ntfy" class="field" maxlength="64" placeholder="téma, např. filmbox-vlada-7k2m9" autocomplete="off" spellcheck="false" />
-            <button id="settings-ntfy-save" class="btn btn-primary btn-sm">Uložit</button>
+            <input type="password" id="settings-pin-input" class="field" inputmode="numeric" maxlength="4" placeholder="4 číslice" pattern="\d{4}" />
+            <button id="settings-pin-save" class="btn btn-primary btn-sm">Nastavit</button>
+            <button id="settings-pin-remove" class="btn btn-ghost btn-sm">Odebrat</button>
           </div>
-          <div class="settings-inline settings-buttons">
-            <button id="settings-ntfy-new" class="btn btn-ghost btn-sm"><i class="bi bi-shuffle"></i> Vymyslet téma</button>
-            <button id="settings-ntfy-test" class="btn btn-ghost btn-sm"><i class="bi bi-bell"></i> Poslat zkoušku</button>
-          </div>
-          <p class="settings-hint">Do telefonu si nainstalujte aplikaci <b>ntfy</b> (Android i iPhone, zdarma, bez registrace), klepněte na <b>+</b> a přihlaste se k odběru stejného tématu. Když u seriálu, který sledujete, vyjde nový díl, přijde upozornění. Téma je jako heslo — ať je neuhodnutelné. Prázdné = vypnuto.</p>
         </section>
-
-        <section class="settings-section">
-          <span class="settings-label">Moje data</span>
-          <div class="settings-inline settings-buttons">
-            <button id="settings-stats" class="btn btn-ghost btn-sm"><i class="bi bi-bar-chart"></i> Statistiky</button>
-            <button id="settings-export" class="btn btn-ghost btn-sm"><i class="bi bi-download"></i> Exportovat</button>
-            <button id="settings-wipe" class="btn btn-ghost btn-sm"><i class="bi bi-eraser"></i> Vymazat data</button>
-          </div>
-          <p class="settings-hint">Export stáhne vaše oblíbené, sledované, seznamy a průběh jako JSON. Vymazání ponechá profil, ale smaže jeho knihovnu.</p>
-        </section>
-
+      </div>
+      <div class="settings-panel" id="panel-server" role="tabpanel" hidden>
+        <h3>Server</h3>
         <section class="settings-section parent-only">
           <span class="settings-label">Server</span>
           <div class="settings-inline settings-buttons">
             <button id="settings-server" class="btn btn-ghost btn-sm"><i class="bi bi-hdd-rack"></i> Server a aktualizace <span class="server-dot" id="server-dot" hidden></span></button>
           </div>
           <p class="settings-hint">Verze FilmBoxu, nové změny z GitHubu (aktualizace jedním klepnutím), místo na disku, teplota a chyby.</p>
-        </section>
-
-        <section class="settings-section settings-danger">
-          <button id="settings-delete" class="btn btn-danger"><i class="bi bi-trash"></i> Smazat tento profil</button>
         </section>
       </div>
     </div>
@@ -854,6 +955,7 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="js/compat.js"></script>
+  <script src="js/progress-backup.js"></script>
   <script src="js/utils.js"></script>
   <script src="js/tv.js"></script>
   <script src="js/cast-receiver.js"></script>
@@ -869,8 +971,10 @@
   <script src="js/player.js"></script>
   <script src="js/detail.js"></script>
   <script src="js/search.js"></script>
+  <script src="js/search-tv.js"></script>
   <script src="js/voice.js"></script>
   <script src="js/previews.js"></script>
+  <script src="js/ambient.js"></script>
   <script src="js/hero.js"></script>
   <script src="js/taste.js"></script>
   <script src="js/ratings.js"></script>
@@ -886,6 +990,8 @@
   <script src="js/profile-stats.js"></script>
   <script src="js/server-admin.js"></script>
   <script src="js/saved.js"></script>
+  <script src="js/library.js"></script>
+  <script src="js/services.js"></script>
   <script src="js/wrapped.js"></script>
 </body>
 

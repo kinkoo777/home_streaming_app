@@ -3,10 +3,13 @@
 // PIN: a profile with a PIN can only be read or changed with a session token,
 // issued by POST /api/profiles/:id/pin/verify after the correct PIN. Tokens are
 // sent as the X-Profile-Token header (or ?t= for navigator.sendBeacon, which
-// can't set headers), live in memory, and expire after 12 h. Wrong PINs are
-// rate-limited per profile + client address.
+// can't set headers) and expire 12 h after their last use, so a long evening never
+// runs out mid-film. Only their hashes are kept on disk (useSessionStore), which is
+// enough to survive a server restart. Wrong PINs are rate-limited per profile +
+// client address.
 
 const crypto = require('crypto');
+const fs = require('fs');
 
 // ── Validators ──
 
@@ -15,7 +18,9 @@ const isId = v => Number.isInteger(v) && v > 0 && v < 1e9;
 const MEDIA = new Set(['movie', 'tv']);
 const POSTER = /^\/[\w.-]{1,100}$/;                         // TMDB image path, e.g. "/abc123.jpg"
 const DATE = /^\d{4}(-\d{2}-\d{2})?$/;
-const PROGRESS_KEY = /^\d{1,9}(:S\d{1,3}E\d{1,4})?$/;       // "157336" or "2316:S02E03"
+// "157336", "2316:S02E03", or "u:1a2b3c4d…" for a video TMDB doesn't know (relevance.js titleKey)
+const PROGRESS_KEY = /^(\d{1,9}(:S\d{1,3}E\d{1,4})?|u:[a-z0-9]{8,24})$/;
+const MAX_AGE = 90 * 24 * 3600 * 1000;
 const EPISODE_LABEL = /^S\d{1,3}E\d{1,4}$/;
 const LIST_ID = /^[\w-]{1,60}$/;
 
@@ -93,6 +98,10 @@ function progress(key, b) {
     const seconds = Number(b.seconds);
     if (!Number.isFinite(seconds) || seconds < 0 || seconds > 1e6) return null;
     const duration = b.duration == null ? null : Number(b.duration);
+    // A position the device kept while the server was away says how old it is (ms). An age,
+    // not a time: TV clocks are often wrong.
+    const age = Number(b.age);
+    const recorded = Date.now() - (Number.isFinite(age) && age > 0 ? Math.min(age, MAX_AGE) : 0);
     return {
         seconds,
         duration:     Number.isFinite(duration) && duration > 0 && duration < 1e6 ? duration : null,
@@ -102,7 +111,7 @@ function progress(key, b) {
         tmdbId:       b.tmdbId == null ? null : toId(b.tmdbId),
         episodeLabel: typeof b.episodeLabel === 'string' && EPISODE_LABEL.test(b.episodeLabel) ? b.episodeLabel : null,
         finished:     b.finished === true,          // episode watched to the end (kept for the episode list)
-        updatedAt:    new Date().toISOString()
+        updatedAt:    new Date(recorded).toISOString()
     };
 }
 
@@ -135,7 +144,18 @@ const SETTINGS_KEYS = ['reduceMotion', 'autoplayTrailers', 'stillWatching', 'pre
 const SETTINGS_CHOICES = {
     audioPref:   ['dub', 'original', 'any'],
     qualityPref: ['2160', '1080', '720'],
-    subLang:     ['device', 'off', 'cze', 'slo', 'eng']
+    subLang:     ['device', 'off', 'cze', 'slo', 'eng'],
+    // Look (src/js/appearance.js)
+    accent:      ['filmbox', 'ruby', 'gold', 'green', 'teal', 'blue', 'violet', 'pink'],
+    cardSize:    ['small', 'medium', 'large'],
+    textSize:    ['normal', 'large', 'xlarge'],
+    glow:        ['off', 'soft', 'normal', 'strong']
+};
+// Lists: home rows (section ids) in their order, the hidden ones, streaming services (TMDB ids).
+const SETTINGS_LISTS = {
+    rowOrder:   v => typeof v === 'string' && /^[a-z0-9-]{1,40}$/.test(v),
+    rowsHidden: v => typeof v === 'string' && /^[a-z0-9-]{1,40}$/.test(v),
+    services:   v => Number.isInteger(v) && v > 0 && v < 1e6
 };
 const MAX_PICTURE = 300 * 1024;
 function profileChanges(b, creating) {
@@ -169,6 +189,12 @@ function profileChanges(b, creating) {
             if (!SETTINGS_CHOICES[k].includes(b.settings[k])) return { error: 'Neplatné nastavení: ' + k };
             s[k] = b.settings[k];
         }
+        for (const k of Object.keys(SETTINGS_LISTS)) {
+            const list = b.settings[k];
+            if (list === undefined) continue;
+            if (!Array.isArray(list) || list.length > 40 || !list.every(SETTINGS_LISTS[k])) return { error: 'Neplatné nastavení: ' + k };
+            s[k] = [...new Set(list)];
+        }
         // ntfy topic for new-episode notifications ('' = off)
         const topic = b.settings.ntfyTopic;
         if (topic !== undefined) {
@@ -191,15 +217,37 @@ function season(v) { const n = toId(v); return n != null && n <= 200 ? n : (v ==
 // ── PIN sessions ──
 
 const TOKEN_TTL = 12 * 60 * 60 * 1000;
-const sessions = new Map();          // token → { profileId, exp }
+const sessions = new Map();          // sha256(token) → { profileId, exp }
+let sessionFile = null;
+let sessionsSavedAt = 0;
+const hashToken = t => crypto.createHash('sha256').update(String(t)).digest('hex');
+
+// Keep sessions in this file (hashes only) across restarts.
+function useSessionStore(file) {
+    sessionFile = file;
+    try {
+        const now = Date.now();
+        Object.entries(JSON.parse(fs.readFileSync(file, 'utf8'))).forEach(([h, s]) => {
+            if (/^[0-9a-f]{64}$/.test(h) && s && typeof s.profileId === 'string' && s.exp > now) sessions.set(h, { profileId: s.profileId, exp: s.exp });
+        });
+    } catch (e) { /* first run */ }
+}
+function saveSessions() {
+    sessionsSavedAt = Date.now();
+    if (!sessionFile) return;
+    try {
+        const tmp = sessionFile + '.' + process.pid + '.tmp';
+        fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(sessions)), { mode: 0o600 });
+        fs.renameSync(tmp, sessionFile);
+    } catch (err) { console.error('Relace se nepodařilo uložit:', err.message); }
+}
 
 function issueToken(profileId) {
     const token = crypto.randomBytes(24).toString('hex');
-    sessions.set(token, { profileId, exp: Date.now() + TOKEN_TTL });
-    if (sessions.size > 500) {       // drop expired ones occasionally
-        const now = Date.now();
-        for (const [t, s] of sessions) if (s.exp < now) sessions.delete(t);
-    }
+    const now = Date.now();
+    for (const [h, s] of sessions) if (s.exp < now) sessions.delete(h);
+    sessions.set(hashToken(token), { profileId, exp: now + TOKEN_TTL });
+    saveSessions();
     return token;
 }
 
@@ -211,14 +259,20 @@ function tokenFrom(req) {
 
 function hasSession(req, profileId) {
     const token = tokenFrom(req);
-    const s = token && sessions.get(token);
+    const hash = token && hashToken(token);
+    const s = hash && sessions.get(hash);
     if (!s) return false;
-    if (s.exp < Date.now()) { sessions.delete(token); return false; }
-    return s.profileId === profileId;
+    const now = Date.now();
+    if (s.exp < now) { sessions.delete(hash); return false; }
+    if (s.profileId !== profileId) return false;
+    s.exp = now + TOKEN_TTL;                                  // in use → stays valid
+    if (now - sessionsSavedAt > 10 * 60 * 1000) saveSessions();
+    return true;
 }
 
 function revokeProfile(profileId) {
-    for (const [t, s] of sessions) if (s.profileId === profileId) sessions.delete(t);
+    for (const [h, s] of sessions) if (s.profileId === profileId) sessions.delete(h);
+    saveSessions();
 }
 
 // ── Wrong-PIN rate limit: 5 failures per 5 minutes per profile + client ──
@@ -248,4 +302,4 @@ function clearFailures(req, profileId) { failures.delete(failKey(req, profileId)
 module.exports = {
     toId, mediaType, posterPath, title, watchlists, libraryEntry, progress, intro, watchTime, profileChanges,
     tmdbType, season,
-    issueToken, hasSession, revokeProfile, retryAfter, recordFailure, clearFailures, ratingEntry };
+    useSessionStore, issueToken, hasSession, revokeProfile, retryAfter, recordFailure, clearFailures, ratingEntry };

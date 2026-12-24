@@ -9,7 +9,8 @@ const bcrypt = require('bcryptjs');
 // previews: muted trailers in the hero and when hovering a card (never on TVs)
 const DEFAULT_SETTINGS = {
   reduceMotion: false, autoplayTrailers: true,
-  audioPref: 'dub', qualityPref: '1080', subLang: 'device', stillWatching: true, previews: true
+  audioPref: 'dub', qualityPref: '1080', subLang: 'device', stillWatching: true, previews: true,
+  accent: 'filmbox', cardSize: 'medium', textSize: 'normal', glow: 'normal', rowOrder: [], rowsHidden: [], services: []
 };
 
 // Strip pinHash before sending a profile to the client; expose only a boolean.

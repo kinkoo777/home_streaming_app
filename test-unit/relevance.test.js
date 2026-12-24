@@ -1,10 +1,18 @@
 // Unit tests for src/js/relevance.js — the "only real films / episodes" filter.
 const test = require('node:test');
 const assert = require('node:assert');
-const { filterSources, titleWords, durationSeconds, hasEpisodeCode, parseReleaseName, pickTmdbMatch } = require('../src/js/relevance');
+const { filterSources, titleWords, durationSeconds, hasEpisodeCode, parseReleaseName, pickTmdbMatch, titleKey } = require('../src/js/relevance');
 
 const r = (title, duration) => ({ title, duration, url: title });
 const titles = list => list.map(x => x.title);
+
+test('titleKey: other uploads of the same film share it, other films and episodes do not', () => {
+    const k = titleKey('Pelíšky (1999) 1080p CZ');
+    assert.match(k, /^u:[a-z0-9]{16}$/);
+    assert.strictEqual(titleKey('pelisky.1999.CZ.avi'), k);
+    assert.notStrictEqual(titleKey('Pelíšky (2003)'), k);
+    assert.notStrictEqual(titleKey('Něco S01E02'), titleKey('Něco S01E03'));
+});
 
 test('titleWords normalises diacritics, case and stop words', () => {
     assert.deepStrictEqual(titleWords('Příběh hraček: The Movie'), ['pribeh', 'hracek', 'movie']);
