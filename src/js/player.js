@@ -9,7 +9,7 @@ const prehrajFilters       = document.getElementById('prehraj-filters')
 const prehrajSites         = document.getElementById('prehraj-sites')
 const prehrajSuggest       = document.getElementById('prehraj-suggest')
 
-let _prehrajCtx = { title: '', baseTitle: '', tmdbId: null, mediaType: null, posterPath: null, episode: null }
+let _prehrajCtx = { title: '', baseTitle: '', tmdbId: null, mediaType: null, posterPath: null, episode: null, progressKey: null }
 let _prehrajResults = []     // what's shown (relevant only, unless "show all")
 let _prehrajAll = []         // everything prehraj.to returned
 let _prehrajShowAll = false
@@ -43,6 +43,10 @@ function loadSites() {
   } catch (e) { return SOURCE_KEYS.slice() }
 }
 let _sites = loadSites()
+function setSites(list) {
+  _sites = SOURCE_KEYS.filter(k => list.indexOf(k) >= 0)
+  lsSet('filmbox_sources', JSON.stringify(_sites))
+}
 
 function sitesParam() {
   return _sites.length === SOURCE_KEYS.length ? '' : '&sources=' + encodeURIComponent(_sites.join(','))
@@ -133,9 +137,12 @@ function renderSources() {
   // The recommended upload goes first, so it's also what the remote focuses.
   const best = list.find(r => r.url === bestUrl)
   if (best) list.splice(0, list.length, best, ...list.filter(r => r !== best))
-  prehrajModalContent.innerHTML = list.map((r, i) => {
-    const rec = r.url === bestUrl
-    return `
+  prehrajModalContent.innerHTML = list.map((r, i) => sourceItemHTML(r, i, r.url === bestUrl)).join('') + relevanceFooter()
+}
+
+// One upload; also in the search results (search.js).
+function sourceItemHTML(r, i, rec) {
+  return `
       <button class="source-item${rec ? ' recommended' : ''}" data-url="${escapeHtml(r.url)}" style="-webkit-animation-delay:${Math.min(i, 10) * 30}ms;animation-delay:${Math.min(i, 10) * 30}ms">
         <div class="source-thumb">
           ${r.thumb ? `<img src="${escapeHtml(r.thumb)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}
@@ -155,7 +162,24 @@ function renderSources() {
         </div>
         <i class="bi bi-chevron-right source-go"></i>
       </button>`
-  }).join('') + relevanceFooter()
+}
+
+// Play an upload found by the search page: same path as picking it here, so backups,
+// linking to TMDB and "back to sources" all work.
+function playFoundSource(url, all, query) {
+  _prehrajCtx = { title: query, baseTitle: query, tmdbId: null, mediaType: null, posterPath: null, episode: null, progressKey: null }
+  prehrajModalTitle.textContent = query
+  prehrajQuery.value = query
+  _sites = loadSites()
+  renderSites()
+  closeSuggest()
+  window.showLocalCopy(_prehrajCtx)
+  _prehrajAll = all
+  _prehrajShowAll = false
+  _prehrajFilter = 'all'
+  applyRelevance()
+  openModal(prehrajModal, closePrehrajModal)
+  playSource(url)
 }
 
 function relevanceFooter() {
@@ -170,11 +194,13 @@ function relevanceFooter() {
 
 // episode (TV only) = { season, number } — kept so each episode tracks its own
 // progress under a composite key "tmdbId:S01E05" instead of colliding on the show id.
-function openPrehrajSearch(title, tmdbId, mediaType, posterPath, episode) {
+// progressKey: resuming a video TMDB doesn't know ("u:…") — whichever upload is picked now.
+function openPrehrajSearch(title, tmdbId, mediaType, posterPath, episode, progressKey) {
   _prehrajCtx = {
     title,
     baseTitle: String(title || '').replace(/\s*S\d{1,2}E\d{1,3}.*$/i, '').trim(),
-    tmdbId: tmdbId || null, mediaType: mediaType || null, posterPath: posterPath || null, episode: episode || null
+    tmdbId: tmdbId || null, mediaType: mediaType || null, posterPath: posterPath || null, episode: episode || null,
+    progressKey: progressKey || null
   }
   prehrajModalTitle.textContent = title
   prehrajQuery.value = title
@@ -182,6 +208,7 @@ function openPrehrajSearch(title, tmdbId, mediaType, posterPath, episode) {
   renderSites()
   closeSuggest()
   openModal(prehrajModal, closePrehrajModal)
+  window.showLocalCopy(_prehrajCtx)
   runSourceSearch(title)
 }
 
@@ -219,7 +246,7 @@ async function runSourceSearch(query) {
       : 'Nic neodpovídá přesně — zobrazeny všechny výsledky'
     renderFilters()
     renderSources()
-    if (document.body.classList.contains('kbd')) {
+    if (document.body.classList.contains('kbd') && !document.querySelector('#prehraj-local .source-item')) {
       const first = prehrajModalContent.querySelector('.source-item')
       if (first) first.focus()
     }
@@ -279,7 +306,7 @@ async function tmdbLinkOne(uploadTitle) {
 async function playSource(url) {
   const seq = ++_prehrajSeq
   const picked = _prehrajAll.find(r => r.url === url) || {}
-  const linking = _prehrajCtx.tmdbId ? null : tmdbLinkFor([picked.title, prehrajQuery.value.trim() || _prehrajCtx.title])
+  const linking = _prehrajCtx.tmdbId || _prehrajCtx.progressKey ? null : tmdbLinkFor([picked.title, prehrajQuery.value.trim() || _prehrajCtx.title])
   let ctx = _prehrajCtx
   prehrajModalSubtitle.textContent = 'Připravuji přehrávání…'
   prehrajFilters.innerHTML = ''
@@ -304,10 +331,13 @@ async function playSource(url) {
     const episodeLabel = ep
       ? 'S' + String(ep.season).padStart(2, '0') + 'E' + String(ep.number).padStart(2, '0')
       : null
-    const progressKey = (ctx.tmdbId && episodeLabel) ? `${ctx.tmdbId}:${episodeLabel}` : (ctx.tmdbId != null ? String(ctx.tmdbId) : null)
+    // Not in TMDB: named and remembered by the upload itself.
+    const name = ctx.tmdbId || ctx.progressKey ? ctx.title : String(picked.title || ctx.title).slice(0, 200)
+    const progressKey = ctx.tmdbId ? (episodeLabel ? `${ctx.tmdbId}:${episodeLabel}` : String(ctx.tmdbId))
+      : ctx.progressKey || FilmBoxRelevance.titleKey(name)
     const chosen = picked
     sessionStorage.setItem('filmbox_player', JSON.stringify({
-      title:      ctx.title,
+      title:      name,
       source,
       sourceSite: chosen.source || 'prehrajto',
       alternatives: backupSources(url),

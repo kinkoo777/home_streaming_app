@@ -29,7 +29,7 @@ function syncDetailButtons() {
   if (!m) return
   setOn($d('detail-fav-btn'), isFavorite(m.id, m.media_type), 'bi-heart-fill', 'bi-heart', 'V oblíbených', 'Oblíbit')
   setOn($d('detail-watched-btn'), isWatched(m.id, m.media_type), 'bi-check-circle-fill', 'bi-check-circle', 'Zhlédnuto', 'Označit jako zhlédnuté', true)
-  setOn($d('detail-wl-btn'), isInAnyList(m.id), 'bi-bookmark-fill', 'bi-bookmark', 'V seznamu', 'Přidat')
+  setOn($d('detail-wl-btn'), isInAnyList(m.id, mediaTypeOf(m)), 'bi-bookmark-fill', 'bi-bookmark', 'V seznamu', 'Přidat')
 }
 window.syncDetailListButton = syncDetailButtons
 
@@ -56,6 +56,7 @@ function loadCsfd(seq, title, original, year) {
 function loadProviders(seq, id, type) {
   fetch(`/tmdb/providers?id=${id}&type=${type}`).then(r => r.ok ? r.json() : null).then(p => {
     if (!p || seq !== _detailSeq) return
+    window.renderOwned($d('detail-owned'), p, $d('detail-title').textContent)
     const groups = [['flatrate', 'V předplatném'], ['free', 'Zdarma'], ['ads', 'Zdarma s reklamami'], ['rent', 'K zapůjčení'], ['buy', 'Ke koupi']]
       .map(([k, label]) => [label, (p[k] || []).slice(0, 8)]).filter(g => g[1].length)
     if (!groups.length) return
@@ -92,6 +93,7 @@ window.openDetailModal = async function (id, type, title) {
   $d('detail-similar-grid').innerHTML = ''
   $d('detail-providers').style.display = 'none'
   $d('detail-providers').innerHTML    = ''
+  $d('detail-owned').style.display    = 'none'
   if (window.renderRateGroup) window.renderRateGroup($d('detail-rate'), _detailMovie)
   const backdrop = $d('detail-backdrop')
   backdrop.classList.remove('loaded')

@@ -1,9 +1,11 @@
 // ================= ACTOR MODAL =================
 
 const actorModal = document.getElementById('actor-modal')
+const ROLES = { Acting: 'Herectví', Directing: 'Režie', Writing: 'Scénář', Production: 'Produkce', Sound: 'Hudba', Camera: 'Kamera', Creator: 'Tvorba' }
 
 function openActorModal(actorId) {
   document.getElementById('actor-name').textContent = 'Načítání…'
+  document.getElementById('actor-role').textContent = ''
   document.getElementById('actor-bio').textContent  = ''
   document.getElementById('actor-works').innerHTML  = renderSkeletonsHTML(8)
   document.getElementById('actor-photo').style.display             = 'none'
@@ -15,6 +17,7 @@ function openActorModal(actorId) {
     .then(r => r.json())
     .then(data => {
       document.getElementById('actor-name').textContent = data.name || ''
+      document.getElementById('actor-role').textContent = ROLES[data.known_for_department] || 'Osobnost'
       const bio = data.biography || ''
       document.getElementById('actor-bio').textContent = bio
         ? bio.slice(0, 420) + (bio.length > 420 ? '…' : '')

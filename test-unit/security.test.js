@@ -80,6 +80,30 @@ test('wrong-PIN limit: 5 failures then blocked, success clears', () => {
     assert.strictEqual(sec.retryAfter(req, id), 0);
 });
 
+test('look, home rows and services: only known values and tidy lists', () => {
+    const set = settings => sec.profileChanges({ settings });
+    assert.deepStrictEqual(set({ accent: 'blue', cardSize: 'large', rowOrder: ['section-top10', 'section-top10', 'browse-section'], services: [8, 337] }).changes.settings,
+        { accent: 'blue', cardSize: 'large', rowOrder: ['section-top10', 'browse-section'], services: [8, 337] });
+    for (const bad of [{ accent: 'red;}' }, { rowOrder: 'x' }, { rowsHidden: ['<b>'] }, { services: ['8'] }, { services: Array(60).fill(1) }]) assert.ok(set(bad).error, JSON.stringify(bad));
+});
+
+test('PIN sessions survive a restart; the file never holds the token itself', () => {
+    const fs = require('fs'), path = require('path');
+    const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'filmbox-ses-'));
+    const file = path.join(dir, 'sessions.json');
+    sec.useSessionStore(file);
+    const token = sec.issueToken('p-restart');
+    assert.ok(!fs.readFileSync(file, 'utf8').includes(token));
+    delete require.cache[require.resolve('../security')];
+    const again = require('../security');
+    again.useSessionStore(file);
+    const req = { get: h => (h === 'x-profile-token' ? token : undefined), query: {} };
+    assert.ok(again.hasSession(req, 'p-restart'));
+    again.revokeProfile('p-restart');
+    assert.ok(!again.hasSession(req, 'p-restart'));
+    fs.rmSync(dir, { recursive: true });
+});
+
 test('PIN sessions: token valid only for its profile, revocable', () => {
     const token = sec.issueToken('p-a');
     const req = t => ({ get: h => (h === 'x-profile-token' ? t : undefined), query: {} });

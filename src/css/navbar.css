@@ -56,8 +56,8 @@ body:not(.dark) .navbar.scrolled .brand { color: var(--text); }
   display: block;
   -webkit-flex-shrink: 0;
   flex-shrink: 0;
-  -webkit-filter: drop-shadow(0 6px 14px rgba(244,63,94,0.35));
-  filter: drop-shadow(0 6px 14px rgba(244,63,94,0.35));
+  -webkit-filter: drop-shadow(0 6px 14px rgba(var(--accent-rgb),0.35));
+  filter: drop-shadow(0 6px 14px rgba(var(--accent-rgb),0.35));
   transition: transform 0.3s var(--spring);
 }
 .brand:hover .brand-mark { transform: scale(1.06) rotate(-3deg); }
@@ -112,6 +112,11 @@ body:not(.dark) .navbar.scrolled .nav-link.active { color: var(--text); }
 .navbar .icon-btn { color: #fff; }
 body:not(.dark) .navbar.scrolled .icon-btn { color: var(--text); }
 
+/* Clock, TV only (tv.js) */
+.tv-clock { display: none; }
+body.tv .tv-clock { display: inline-block; margin-right: 18px; color: #fff; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+body.tv:not(.dark) .navbar.scrolled .tv-clock { color: var(--text); }
+
 /* Profile chip */
 .profile-chip {
   display: -webkit-flex;
@@ -162,7 +167,7 @@ body:not(.dark) .navbar.scrolled .profile-chip { color: var(--text); background:
 
 .search-wrapper { position: relative; }
 
-/* One pill: [🔍 field | TMDB · Zdroje] — the dropdown hangs under the whole bar */
+/* One pill; the dropdown hangs under the whole bar */
 .search-bar {
   position: relative;
   display: -webkit-flex; display: flex;
@@ -177,9 +182,9 @@ body:not(.dark) .navbar.scrolled .profile-chip { color: var(--text); background:
 .search-bar:focus-within {
   background: rgba(20,20,26,0.9);
   border-color: rgba(255,255,255,0.3);
-  box-shadow: 0 0 0 4px rgba(244,63,94,0.18);
+  box-shadow: 0 0 0 4px rgba(var(--accent-rgb),0.18);
 }
-.search-wrapper.mode-sources .search-bar:focus-within { box-shadow: 0 0 0 4px rgba(244,63,94,0.28); }
+
 
 .search-wrapper input {
   -webkit-flex-shrink: 0;
@@ -211,35 +216,13 @@ body:not(.dark) .navbar.scrolled .profile-chip { color: var(--text); background:
   line-height: 1;
 }
 
-/* TMDB | Zdroje switch inside the bar */
-.search-mode {
-  display: -webkit-inline-flex; display: inline-flex;
-  height: 34px;
-  padding: 3px;
-  border-radius: 999px;
-  background: rgba(255,255,255,0.07);
-  -webkit-flex-shrink: 0; flex-shrink: 0;
-}
-.search-mode button {
-  display: -webkit-inline-flex; display: inline-flex; -webkit-align-items: center; align-items: center;
-  height: 100%;
-  padding: 0 11px; border-radius: 999px; border: 0; background: transparent;
-  color: rgba(255,255,255,0.7); font-size: 12px; font-weight: 700; line-height: 1; cursor: pointer;
-  transition: background-color 0.2s ease, color 0.2s ease;
-}
-.search-mode button i { margin-right: 5px; font-size: 13px; }
-.search-mode button:hover { color: #fff; }
-.search-mode button.active { background: #fff; color: #111; }
-body.kbd .search-mode button:focus { box-shadow: 0 0 0 2px var(--accent); }   /* :focus-visible voids the rule on old engines */
 
 body:not(.dark) .navbar.scrolled .search-bar { background: var(--glass); border-color: var(--line-2); }
 body:not(.dark) .navbar.scrolled .search-bar:focus-within { background: #fff; }
 body:not(.dark) .navbar.scrolled .search-wrapper input { color: var(--text); }
 body:not(.dark) .navbar.scrolled .search-wrapper input::placeholder { color: var(--dim); }
 body:not(.dark) .navbar.scrolled .search-icon { color: var(--dim); }
-body:not(.dark) .navbar.scrolled .search-mode { background: rgba(0,0,0,0.05); }
-body:not(.dark) .navbar.scrolled .search-mode button { color: var(--muted); }
-body:not(.dark) .navbar.scrolled .search-mode button.active { background: var(--text); color: var(--bg); }
+
 
 .search-results {
   position: absolute;
@@ -305,11 +288,15 @@ body:not(.dark) .navbar.scrolled .search-mode button.active { background: var(--
 .search-item-info p .tag { display: inline-block; padding: 1px 7px; border-radius: 6px; background: rgba(255,255,255,0.1); margin-right: 6px; font-weight: 600; font-size: 11px; }
 
 .search-empty { padding: 22px; text-align: center; color: #a1a1aa; font-size: 14px; }
-.search-direct { position: relative; margin-bottom: 9px; }
-.search-direct::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: -5px; border-bottom: 1px solid rgba(255,255,255,0.08); }
-.search-empty + .search-direct { margin-bottom: 0; }
-.search-empty + .search-direct::after { display: none; }
-.search-direct .search-hist-icon { color: var(--accent); background: rgba(244,63,94,0.14); }
+.search-note { padding: 10px 10px 8px; font-size: 13px; color: #a1a1aa; }
+.search-note b { color: #fff; }
+.search-item .search-face {
+  display: -webkit-inline-flex; display: inline-flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
+  width: 46px; height: 46px; margin-right: 12px; border-radius: 50%; overflow: hidden;
+  background: rgba(255,255,255,0.08); color: #a1a1aa; font-size: 20px; -webkit-flex-shrink: 0; flex-shrink: 0;
+}
+.search-item .search-face img { width: 100%; height: 100%; margin: 0; border-radius: 0; }
+.search-direct .search-hist-icon { color: var(--accent); background: rgba(var(--accent-rgb),0.14); }
 .search-direct h4 { white-space: normal; }
 .search-footer {
   padding: 10px 10px 6px;
@@ -366,11 +353,50 @@ body.kbd .search-clear:focus { color: #fff; background: rgba(255,255,255,0.08); 
 }
 .search-recent:hover .recent-remove, .search-recent.focused .recent-remove { opacity: 1; }
 .search-recent .recent-remove:hover { color: #fff; background: rgba(255,255,255,0.1); }
-.search-recent:hover .recent-icon, .search-recent.focused .recent-icon { color: #fff; background: rgba(244,63,94,0.2); }
+.search-recent:hover .recent-icon, .search-recent.focused .recent-icon { color: #fff; background: rgba(var(--accent-rgb),0.2); }
 @media (hover: none) { .search-recent .recent-remove { opacity: 1; } }
 .search-footer kbd { display: inline-block; padding: 1px 6px; border-radius: 5px; background: rgba(255,255,255,0.1); font-family: inherit; font-size: 11px; color: #d4d4d8; }
 
 #search-mobile-btn, #search-close-mobile { display: none; }
+
+/* ── Results page ── */
+.search-filters { display: -webkit-flex; display: flex; overflow-x: auto; padding: 4px var(--gutter) 10px; scrollbar-width: none; }
+.search-filters:empty { display: none; }
+.search-filters::-webkit-scrollbar { display: none; }
+.filter-group { display: -webkit-flex; display: flex; -webkit-flex-shrink: 0; flex-shrink: 0; }
+.filter-group + .filter-group { margin-left: 12px; padding-left: 20px; border-left: 1px solid var(--line-2); }
+.filter-group .chip { margin-right: 8px; white-space: nowrap; }
+.search-block { padding: 0 var(--gutter); margin: 18px 0 26px; }
+.search-block .row-track { padding: 6px 0 10px; }
+.search-block-head { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: space-between; justify-content: space-between; margin-bottom: 12px; }
+.search-block-head .block-title { margin-bottom: 4px; }
+.search-block-head p { color: var(--muted); font-size: 14px; }
+.search-sources { max-width: 1100px; }
+
+/* ── Search screen on a TV (search-tv.js) ── */
+.tv-search { background: var(--bg); padding: 48px 0 0; overflow: hidden; }
+.tv-search:not(.hidden) { display: -webkit-flex; display: flex; }
+.tv-search-side { width: 560px; padding: 0 40px 0 var(--gutter); -webkit-flex-shrink: 0; flex-shrink: 0; }
+.tv-search-field { position: relative; margin-bottom: 24px; }
+.tv-search-field i { position: absolute; left: 22px; top: 19px; font-size: 26px; color: var(--dim); }
+.tv-search-field input { width: 100%; height: 68px; padding: 0 22px 0 64px; border-radius: 18px; border: 2px solid var(--line-2); background: var(--surface); color: var(--text); font-size: 28px; font-weight: 600; outline: none; }
+.tv-search-field input:focus { border-color: #fff; }
+body:not(.dark) .tv-search-field input:focus { border-color: var(--text); }
+.tv-keys { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; margin: 0 -4px; }
+.tv-keys button { width: calc(16.666% - 8px); height: 64px; margin: 4px; border: 0; border-radius: 12px; background: var(--surface-2); color: var(--text); font-size: 26px; font-weight: 600; text-transform: uppercase; }
+.tv-keys button.wide { width: calc(33.333% - 8px); font-size: 19px; text-transform: none; }
+.tv-keys button:focus { outline: none; background: var(--text); color: var(--bg); -webkit-transform: scale(1.08); transform: scale(1.08); }
+.tv-search-history { margin-top: 30px; }
+.tv-search-history .block-title { font-size: 22px; }
+.tv-recent { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; width: 100%; height: 52px; padding: 0 16px; border: 0; border-radius: 12px; background: transparent; color: var(--muted); font-size: 21px; text-align: left; }
+.tv-recent i { margin-right: 14px; }
+.tv-recent span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-recent:focus { outline: none; background: var(--text); color: var(--bg); }
+.tv-search-results { -webkit-flex: 1; flex: 1; min-width: 0; height: calc(100vh - 48px); overflow-y: auto; padding-bottom: 60px; scrollbar-width: none; }
+.tv-search-results::-webkit-scrollbar { display: none; }
+.tv-search-results .row-section { margin: 0; }
+.tv-search-results .row-header, .tv-search-results .search-block, .tv-search-results .search-filters, .tv-search-results .card-grid { padding-left: 16px; padding-right: 48px; }
+.tv-search-results #clear-search-movies { display: none; }
 
 /* Voice search (voice.js) */
 .voice-btn {
@@ -381,5 +407,5 @@ body.kbd .search-clear:focus { color: #fff; background: rgba(255,255,255,0.08); 
 }
 .voice-btn:hover { color: var(--text); background: var(--glass, rgba(255,255,255,0.08)); }
 .voice-btn.listening { color: #fff; background: var(--accent); -webkit-animation: fb-voice 1.2s ease-in-out infinite; animation: fb-voice 1.2s ease-in-out infinite; }
-@-webkit-keyframes fb-voice { 50% { box-shadow: 0 0 0 8px rgba(244,63,94,0.25); } }
-@keyframes fb-voice { 50% { box-shadow: 0 0 0 8px rgba(244,63,94,0.25); } }
+@-webkit-keyframes fb-voice { 50% { box-shadow: 0 0 0 8px rgba(var(--accent-rgb),0.25); } }
+@keyframes fb-voice { 50% { box-shadow: 0 0 0 8px rgba(var(--accent-rgb),0.25); } }

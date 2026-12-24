@@ -134,7 +134,9 @@ function findCommon(A, B, opts) {
 let _ffmpeg;
 function hasFfmpeg() {
     if (_ffmpeg === undefined) {
-        _ffmpeg = new Promise(resolve => execFile(process.env.FFMPEG_PATH || 'ffmpeg', ['-version'], { timeout: 10000 }, err => resolve(!err)));
+        _ffmpeg = new Promise(resolve => execFile(process.env.FFMPEG_PATH || 'ffmpeg', ['-hide_banner', '-version'], { timeout: 10000 },
+            // A wrapper script named ffmpeg isn't enough — it has to answer like the real one.
+            (err, out) => resolve(!err && /^ffmpeg version/m.test(String(out)))));
     }
     return _ffmpeg;
 }

@@ -98,6 +98,20 @@
     return out
   }
 
+  // Progress key for a video TMDB doesn't know: the same film or episode from another
+  // upload gets the same key ("Pelíšky (1999) 1080p" = "pelisky.1999.CZ.avi").
+  function titleKey(raw) {
+    const p = parseReleaseName(raw)
+    const text = [norm(p.name || raw), p.year || '', p.season != null ? 's' + p.season + 'e' + p.episode : ''].join('|')
+    let a = 0x811c9dc5, b = 5381
+    for (let i = 0; i < text.length; i++) {
+      a = Math.imul(a ^ text.charCodeAt(i), 0x01000193)
+      b = (Math.imul(b, 33) + text.charCodeAt(i)) | 0
+    }
+    const hex = n => ('0000000' + (n >>> 0).toString(16)).slice(-8)
+    return 'u:' + hex(a) + hex(b)
+  }
+
   const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
 
   // Best TMDB /search/multi hit for a parsed upload name, or null when nothing is
@@ -155,7 +169,7 @@
       .map(x => x.r)
   }
 
-  const api = { titleWords, durationSeconds, hasEpisodeCode, filterSources, parseReleaseName, pickTmdbMatch, sourceScore, rankSources }
+  const api = { titleWords, durationSeconds, hasEpisodeCode, filterSources, parseReleaseName, titleKey, pickTmdbMatch, sourceScore, rankSources }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.FilmBoxRelevance = api
 })(typeof window !== 'undefined' ? window : this)

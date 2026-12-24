@@ -11,16 +11,18 @@
   let _items = []
 
   function playSaved(d) {
-    const progressKey = d.episodeLabel ? d.tmdbId + ':' + d.episodeLabel : String(d.tmdbId)
+    const progressKey = d.progressKey || !d.tmdbId ? d.progressKey : d.episodeLabel ? d.tmdbId + ':' + d.episodeLabel : String(d.tmdbId)
     sessionStorage.setItem('filmbox_player', JSON.stringify({
       title: d.title,
-      source: { qualities: [{ src: d.video, label: 'Z FilmBoxu' + (d.label ? ' · ' + d.label : ''), res: d.res || null, local: true }], subtitles: d.subtitles || [] },
+      source: { qualities: [{ src: d.video, label: (d.library ? 'Moje knihovna' : 'Z FilmBoxu') + (d.label ? ' · ' + d.label : ''), res: d.res || null, local: true }], subtitles: d.subtitles || [] },
       tmdbId: d.tmdbId, mediaType: d.mediaType, posterPath: d.posterPath,
       episode: d.episode, episodeLabel: d.episodeLabel, progressKey
     }))
     if (window.castSend && window.castSend(JSON.parse(sessionStorage.getItem('filmbox_player')))) return
     window.location.href = 'player.html'
   }
+
+  window.playLocal = playSaved                 // also the household's own files (library.js)
 
   window.reloadSaved = function () {
     return fetch('/api/downloads').then(r => r.ok ? r.json() : { items: [] }).then(res => {

@@ -86,7 +86,7 @@ test.describe('FilmBox – search', () => {
   test('clicking a result opens the detail modal', async ({ page }) => {
     await page.goto(BASE);
     await page.fill('#search-input', 'inception');
-    await page.locator('.search-results.active .search-item').first().click({ timeout: 8000 });
+    await page.locator('.search-results.active .search-item[data-id]').first().click({ timeout: 8000 });
     await expect(page.locator('#detail-modal')).not.toHaveClass(/hidden/, { timeout: 5000 });
   });
 
@@ -100,6 +100,35 @@ test.describe('FilmBox – search', () => {
     await expect(page.locator('#detail-title')).not.toBeEmpty({ timeout: 8000 });
   });
 
+  test('a typo still finds the film, a name finds the person', async ({ page }) => {
+    await page.goto(BASE);
+    const known = await (await page.request.get(BASE + '/tmdb/movies?type=popular')).json();
+    const film = known.results.find(m => /^[A-Za-z]{7,}/.test(m.title || ''));
+    const typo = film.title.replace(/^(..)(.)(.)/, '$1$3$2');
+    await page.fill('#search-input', typo);
+    await expect(page.locator('.search-results.active .search-note')).toBeVisible({ timeout: 10000 });
+    await page.fill('#search-input', 'tom hanks');
+    await page.locator('.search-results.active .search-person').first().click({ timeout: 8000 });
+    await expect(page.locator('#actor-modal')).toBeVisible();
+    await expect(page.locator('#actor-name')).toHaveText(/Hanks/, { timeout: 8000 });
+  });
+
+  test('results can be narrowed to series and back', async ({ page }) => {
+    await page.goto(BASE);
+    const tv = await (await page.request.get(BASE + '/tmdb/discover?type=tv')).json();
+    await page.fill('#search-input', tv.results[0].name);
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-movies .movie-card:not(.skeleton-card)').first()).toBeVisible({ timeout: 8000 });
+    const cards = page.locator('#search-movies .movie-card');
+    const all = await cards.count();
+    const chip = page.locator('#search-filters [data-value="tv"]');
+    await chip.click();
+    expect(await cards.count()).toBeLessThanOrEqual(all);
+    expect(await page.locator('#search-movies .movie-card:not([data-type="tv"])').count()).toBe(0);
+    await chip.click();
+    expect(await cards.count()).toBe(all);
+  });
+
   test('empty search shows history on focus', async ({ page }) => {
     await page.goto(BASE);
     await page.fill('#search-input', 'inception');
@@ -107,7 +136,7 @@ test.describe('FilmBox – search', () => {
     await page.press('#search-input', 'Enter');
     await page.fill('#search-input', '');
     await page.locator('#search-input').focus();
-    await expect(page.locator('.search-history-label')).toBeVisible({ timeout: 3000 });
+    await expect(page.locator('.search-section-head')).toBeVisible({ timeout: 3000 });
   });
 });
 
@@ -166,6 +195,20 @@ test.describe('FilmBox – watchlist', () => {
     await page.locator('#nav-watchlist').click();
     await expect(page.locator('#watchlist-section')).toBeVisible({ timeout: 3000 });
   });
+
+  test('lists that failed to load are never overwritten on the server', async ({ page }) => {
+    const writes = [];
+    await page.route('**/api/profiles/p1/watchlists', route => {
+      if (route.request().method() === 'GET') return route.abort();
+      writes.push(route.request().postData());
+      return route.fulfill({ json: { ok: true } });
+    });
+    await page.goto(BASE);
+    await waitForGrid(page);
+    await page.locator('#hero-list-btn').click();
+    await expect(page.locator('#toast')).toContainText('nepodařilo načíst', { timeout: 3000 });
+    expect(writes).toEqual([]);
+  });
 });
 
 test.describe('FilmBox – theme', () => {
@@ -185,14 +228,49 @@ test.describe('FilmBox – TV remote (webOS)', () => {
     await page.goto(BASE);
     await waitForGrid(page);
     await expect(page.locator('body')).toHaveClass(/tv/);
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('ArrowDown');
-    const focused = await page.evaluate(() => document.activeElement.className);
+    // Down from the hero to the first card (in December the year-in-review banner is in between).
+    let focused = '';
+    for (let i = 0; i < 4 && !focused.includes('movie-card'); i++) {
+      await page.keyboard.press('ArrowDown');
+      focused = await page.evaluate(() => document.activeElement.className);
+    }
     expect(focused).toContain('movie-card');
+    await firstCard(page).focus();             // the first row may be the own library, which plays at once
     await page.keyboard.press('Enter');
     await expect(page.locator('#detail-modal')).not.toHaveClass(/hidden/, { timeout: 5000 });
     await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true })));
     await expect(page.locator('#detail-modal')).toHaveClass(/hidden/);
+  });
+
+  test('Back at the top asks before leaving the installed app', async ({ page }) => {
+    await page.addInitScript(() => { window.PalmSystem = { platformBack: () => { window._left = true } } });
+    await page.goto(BASE);
+    await waitForGrid(page);
+    const back = () => page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 461, bubbles: true, cancelable: true })));
+    await back();
+    await expect(page.locator('#confirm-modal')).not.toHaveClass(/hidden/);
+    await back();
+    await expect(page.locator('#confirm-modal')).toHaveClass(/hidden/);
+    expect(await page.evaluate(() => window._left)).toBeUndefined();
+    await back();
+    await page.locator('#confirm-ok').click();
+    expect(await page.evaluate(() => window._left)).toBe(true);
+  });
+
+  test('walking down with the remote always keeps the focused item on screen', async ({ page }) => {
+    await page.goto(BASE);
+    await waitForGrid(page);
+    let bottom = 0;
+    for (let i = 0; i < 14; i++) {
+      await page.keyboard.press('ArrowDown');
+      await page.waitForTimeout(450);
+      const r = await page.evaluate(() => { const b = document.activeElement.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, y: window.pageYOffset, tag: document.activeElement.tagName }; });
+      expect(r.tag).not.toBe('BODY');
+      expect(r.top).toBeGreaterThanOrEqual(60);
+      expect(r.bottom).toBeLessThanOrEqual(1090);
+      bottom = Math.max(bottom, r.y);
+    }
+    expect(bottom).toBeGreaterThan(1500);
   });
 });
 

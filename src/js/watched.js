@@ -24,7 +24,8 @@ async function toggleWatched(movie) {
   const mediaType = movie.media_type || (movie.title ? 'movie' : 'tv')
 
   if (isWatched(tmdbId, mediaType)) {
-    await fetch(`/api/profiles/${profileId}/watched/${tmdbId}/${mediaType}`, { method: 'DELETE' })
+    const del = await fetch(`/api/profiles/${profileId}/watched/${tmdbId}/${mediaType}`, { method: 'DELETE' })
+    if (!del.ok) { showToast('Změnu se nepodařilo uložit'); return true }
     _watchedCache = _watchedCache.filter(w => !(w.tmdbId === tmdbId && w.mediaType === mediaType))
     showToast('Odebráno ze zhlédnutých')
     renderWatched()
@@ -38,7 +39,8 @@ async function toggleWatched(movie) {
     title:      movie.title || movie.name,
     posterPath: movie.poster_path || null
   }))
-  if (res.ok) _watchedCache.unshift(await res.json())
+  if (!res.ok) { showToast('Změnu se nepodařilo uložit'); return false }
+  _watchedCache.unshift(await res.json())
   showToast('Označeno jako zhlédnuté ✓')
   renderWatched()
   refreshWatchedBadges()

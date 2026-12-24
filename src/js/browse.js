@@ -21,7 +21,7 @@
     { id: 'old', label: 'Starší', from: 1900, to: 1979 }
   ]
 
-  const state = { type: 'movie', sort: 'popular', genre: null, decade: '', page: 0, total: 1, loading: false, seq: 0 }
+  const state = { type: 'movie', sort: 'popular', genre: null, decade: '', mine: false, page: 0, total: 1, loading: false, seq: 0 }
   const genreCache = {}
 
   function chip(label, data, active) {
@@ -31,11 +31,11 @@
   async function loadGenres() {
     if (!genreCache[state.type]) {
       try {
-        const d = await (await fetch(`/tmdb/genres?type=${state.type}`)).json()
+        const d = await apiFetch(`/tmdb/genres?type=${state.type}`)
         genreCache[state.type] = d.genres || []
-      } catch (e) { genreCache[state.type] = [] }
+      } catch (e) {}                                 // not cached: asked again next time
     }
-    const list = genreCache[state.type]
+    const list = genreCache[state.type] || []
     if (state.genre && !list.some(g => g.id === state.genre)) state.genre = null
     genres.innerHTML = chip('Všechny žánry', 'data-genre=""', !state.genre) +
       list.map(g => chip(g.name, `data-genre="${g.id}"`, state.genre === g.id)).join('')
@@ -69,9 +69,10 @@
     const d = DECADES.find(x => x.id === state.decade) || {}
     const q = new URLSearchParams({ type: state.type, sort: state.sort, page: String(state.page + 1) })
     if (state.genre) q.set('genre', String(state.genre))
+    if (state.mine) q.set('services', window.myServices().join(','))
     if (d.from) { q.set('from', String(d.from)); q.set('to', String(d.to)) }
     try {
-      const data = await (await fetch(`/tmdb/discover?${q}`)).json()
+      const data = await apiFetch(`/tmdb/discover?${q}`)
       if (seq !== state.seq) return
       const items = (data.results || []).filter(m => m.poster_path).map(m => Object.assign({ media_type: state.type }, m))
       rememberMovies(items)
@@ -83,7 +84,8 @@
       more.style.display = state.page < state.total ? '' : 'none'
     } catch (e) {
       if (seq !== state.seq) return
-      if (reset) grid.innerHTML = '<div class="browse-empty">Nepodařilo se načíst.</div>'
+      if (reset) grid.innerHTML = '<div class="browse-empty">Nepodařilo se načíst. <button class="btn btn-ghost btn-sm" data-browse-retry>Zkusit znovu</button></div>'
+      else showToast('Další tituly se nepodařilo načíst')
     } finally {
       if (seq === state.seq) { state.loading = false; more.disabled = false }
     }
@@ -123,7 +125,17 @@
     decades.querySelectorAll('.chip').forEach(x => x.classList.toggle('active', x === b))
     refresh()
   })
+  const mineBtn = document.getElementById('browse-mine')
+  mineBtn.addEventListener('click', () => {
+    state.mine = !state.mine
+    mineBtn.classList.toggle('active', state.mine)
+    mineBtn.setAttribute('aria-pressed', String(state.mine))
+    refresh()
+  })
   more.addEventListener('click', () => load(false))
+  const retry = () => loadGenres().then(refresh)
+  grid.addEventListener('click', e => { if (e.target.closest('[data-browse-retry]')) retry() })
+  document.addEventListener('filmbox:online', () => { if (grid.querySelector('[data-browse-retry]')) retry() })
 
   // Load only when the section scrolls near view (it's at the bottom of the page).
   let started = false

@@ -5,7 +5,10 @@
 //
 // opts: { index, variant: 'continue', remove: 'continue'|'list'|'watched',
 //         removeTitle, note, hideWatchedBadge, order (position in a film series), current,
-//         badge (text over the poster's bottom edge, e.g. "Nový díl S02E05") }
+//         badge (text over the poster's bottom edge, e.g. "Nový díl S02E05"),
+//         rank (big numeral beside the poster: the Top 10 row) }
+//
+// Continue-watching cards are wide: the film's scene (backdrop) with its name on it.
 
 function buildCard(movie, opts) {
   opts = opts || {}
@@ -41,30 +44,34 @@ function buildCard(movie, opts) {
     `<button class="card-btn fav-btn${inFav ? ' active' : ''}" data-action="fav" data-id="${movie.id}" data-type="${mediaType}" title="Oblíbené" aria-label="Oblíbené"><i class="bi ${inFav ? 'bi-heart-fill' : 'bi-heart'}"></i></button>`
 
   const delay = opts.index != null ? ` style="-webkit-animation-delay:${Math.min(opts.index, 12) * 35}ms;animation-delay:${Math.min(opts.index, 12) * 35}ms"` : ''
-  const poster = movie.poster_path
+  const wide = isContinue
+  const poster = wide && movie.backdrop_path
+    ? `<img src="${tmdbImg(movie.backdrop_path, 'w780')}" alt="" loading="lazy" onerror="this.style.display='none'">`
+    : movie.poster_path
     ? `<img src="${tmdbImg(movie.poster_path, 'w342')}" alt="" loading="lazy" onerror="this.style.display='none'">`
     : ''
 
   return `
-    <div class="movie-card${isContinue ? ' continue-card' : ''}${opts.current ? ' current' : ''}" tabindex="0" role="button"
+    <div class="movie-card${isContinue ? ' continue-card' : ''}${opts.rank ? ' rank-card' : ''}${opts.badge ? ' has-badge' : ''}${opts.current ? ' current' : ''}" tabindex="0" role="button"
          data-id="${movie.id}" data-type="${mediaType}" data-title="${safeTitle}"
          ${isContinue ? `data-play="1" data-key="${escapeHtml(movie._key)}" data-poster="${escapeHtml(movie.poster_path || '')}" data-ep="${escapeHtml(movie._episodeLabel || '')}"` : ''}
-         aria-label="${safeTitle}"${delay}>
+         aria-label="${opts.rank ? opts.rank + '. ' : ''}${safeTitle}"${delay}>
+      ${opts.rank ? `<span class="card-rank" aria-hidden="true">${opts.rank}</span>` : ''}
       <div class="movie-poster">
         <div class="poster-fallback">${safeTitle}</div>
         ${poster}
         <div class="card-overlay"><span class="card-play"><i class="bi bi-play-fill"></i></span></div>
         ${opts.order ? `<div class="order-badge">${opts.order}</div>` : ''}
-        ${rating && !opts.order ? `<div class="rating${rating >= 8 ? ' high' : ''}"><i class="bi bi-star-fill"></i>${rating.toFixed(1)}</div>` : ''}
+        ${rating && !opts.order && !wide && !opts.rank ? `<div class="rating${rating >= 8 ? ' high' : ''}"><i class="bi bi-star-fill"></i>${rating.toFixed(1)}</div>` : ''}
         ${watched ? '<div class="watched-badge" title="Zhlédnuto"><i class="bi bi-check-lg"></i></div>' : ''}
-        ${badgeText ? `<div class="remaining-badge${opts.badge ? ' info-badge' : ''}">${escapeHtml(badgeText)}</div>` : ''}
+        ${badgeText && !wide ? `<div class="remaining-badge${opts.badge ? ' info-badge' : ''}">${escapeHtml(badgeText)}</div>` : ''}
         ${pct != null ? `<div class="progress-bar"><div class="progress-fill" style="width:${pct.toFixed(1)}%"></div></div>` : ''}
         ${removeBtn}
         ${favBtn}
       </div>
       <div class="movie-info">
         <h4>${safeTitle}</h4>
-        <div class="movie-meta">${year ? `<span>${year}</span>` : ''}<span>${mediaType === 'tv' ? 'Seriál' : 'Film'}</span>${opts.note ? `<span>${escapeHtml(opts.note)}</span>` : ''}</div>
+        <div class="movie-meta">${wide ? `<span>${escapeHtml(badgeText || (mediaType === 'tv' ? 'Seriál' : 'Film'))}</span>` : `${year ? `<span>${year}</span>` : ''}<span>${mediaType === 'tv' ? 'Seriál' : 'Film'}</span>`}${opts.note ? `<span>${escapeHtml(opts.note)}</span>` : ''}</div>
       </div>
     </div>`
 }
@@ -83,8 +90,15 @@ document.addEventListener('click', e => {
     const action = actionBtn.dataset.action
     if (action === 'fav') window.favToggleCard(actionBtn, id, type)
     else if (action === 'remove-continue') window.removeFromContinue(card.dataset.key)
-    else if (action === 'remove-list') window.removeFromCurrentList(id)
+    else if (action === 'remove-list') window.removeFromCurrentList(id, type)
     else if (action === 'remove-watched') window.watchedRemoveCard(id, type)
+    return
+  }
+
+  // A video TMDB doesn't know has no detail: look its upload up again and resume there.
+  if (String(card.dataset.key || '').indexOf('u:') === 0) {
+    if (window.playLibraryKey && window.playLibraryKey(card.dataset.key)) return
+    openPrehrajSearch(title, null, null, null, null, card.dataset.key)
     return
   }
 
@@ -196,6 +210,11 @@ function buildGenreFilters(containerId) {
     ).join('')
 }
 
+// The server came back → fill the rows that failed.
+document.addEventListener('filmbox:online', () => {
+  document.querySelectorAll('[data-retry]').forEach(b => fetchMovies(b.dataset.retry, 1, false))
+})
+
 async function fetchMovies(containerId, page, append) {
   const c = document.getElementById(containerId)
   if (!c) return
@@ -215,8 +234,9 @@ async function fetchMovies(containerId, page, append) {
     const known = gridState[containerId] ? gridState[containerId].allMovies : []
     const seen = {}
     known.forEach(m => { seen[m.id] = true })
-    const movies = (data.results || []).filter(m => m.poster_path && !seen[m.id])
+    let movies = (data.results || []).filter(m => m.poster_path && !seen[m.id])
     rememberMovies(movies)
+    if (type === 'trending' && !append) movies = renderTop10(movies)
 
     if (!gridState[containerId]) gridState[containerId] = { allMovies: [], currentSort: 'default', activeGenre: null, page: 1, done: false }
     const state = gridState[containerId]
@@ -238,7 +258,7 @@ async function fetchMovies(containerId, page, append) {
     }
     buildGenreFilters(containerId)
     const count = document.getElementById(COUNT_IDS[containerId])
-    if (count) count.textContent = '· ' + state.allMovies.length + ' titulů'
+    if (count) count.textContent = state.allMovies.length + ' titulů'
     updateRowArrows(c)
   } catch (e) {
     if (loader && loader.parentNode) loader.parentNode.removeChild(loader)
@@ -248,11 +268,26 @@ async function fetchMovies(containerId, page, append) {
   }
 }
 
+// The first ten of this week's trending titles get their own row; Trendy goes on from there.
+function renderTop10(movies) {
+  const section = document.getElementById('section-top10')
+  const track = document.getElementById('top10-movies')
+  if (movies.length < 16) { section.style.display = 'none'; return movies }
+  track.innerHTML = movies.slice(0, 10).map((m, i) => buildCard(m, { index: i, rank: i + 1 })).join('')
+  section.style.display = 'block'
+  updateRowArrows(track)
+  return movies.slice(10)
+}
+
 function loadNextPage(containerId) {
   const state = gridState[containerId]
   if (!state || state.done || gridLoading[containerId]) return
   gridLoading[containerId] = true
-  fetchMovies(containerId, state.page + 1, true).then(() => { gridLoading[containerId] = false })
+  const before = state.page
+  fetchMovies(containerId, before + 1, true).then(() => {
+    // After a failed page wait a little, or every scroll event would ask again.
+    setTimeout(() => { gridLoading[containerId] = false }, state.page === before ? 4000 : 0)
+  })
 }
 
 Object.keys(FILTER_IDS).forEach(containerId => {

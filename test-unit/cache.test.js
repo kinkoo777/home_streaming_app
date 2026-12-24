@@ -32,6 +32,20 @@ test('entries expire after their own ttl', (t) => {
     assert.strictEqual(c.get('long'), null);
 });
 
+test('stale(): an expired TMDB answer stays available as a fallback, other entries do not', (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+    const c = createCache(tmpFile());
+    c.set('tmdb:/movie/popular', 'old', 30 * MIN);
+    c.set('search:x', 'links', 30 * MIN);
+    t.mock.timers.tick(31 * MIN);
+    assert.strictEqual(c.get('tmdb:/movie/popular'), null);
+    assert.strictEqual(c.stale('tmdb:/movie/popular'), 'old');
+    assert.strictEqual(c.get('search:x'), null);
+    assert.strictEqual(c.stale('search:x'), null);
+    t.mock.timers.tick(8 * 24 * 60 * MIN);
+    assert.strictEqual(c.stale('tmdb:/movie/popular'), null);
+});
+
 test('size is capped, oldest entries go first', () => {
     const c = createCache(tmpFile());
     for (let i = 0; i < MAX_ENTRIES + 5; i++) c.set('k' + i, i, 60 * MIN);

@@ -4,21 +4,119 @@
   <meta charset="utf-8">
   <title>FilmBox</title>
   <!-- LG "hosted web app": this launcher only opens FilmBox from the home server.
-       Installed apps get every remote key (arrows, OK, Back), unlike the TV browser. -->
+       Installed apps get every remote key (arrows, OK, Back), unlike the TV browser.
+       It waits for the server (a Pi that is still starting) and lets the viewer
+       change the address with the remote. Plain ES5: runs on every webOS version. -->
   <style>
-    html, body { margin: 0; height: 100%; background: #07070a; color: #a1a1aa;
-      font: 28px/1.4 sans-serif; display: flex; align-items: center; justify-content: center; }
+    html, body { margin: 0; height: 100%; background: #08080b; color: #f4f2ef; font: 30px/1.4 sans-serif; }
+    #box { position: absolute; top: 50%; left: 0; right: 0; -webkit-transform: translateY(-50%); transform: translateY(-50%); text-align: center; }
+    img { width: 160px; height: 160px; }
+    h1 { font-size: 44px; margin: 28px 0 8px; }
+    p { margin: 0 auto; max-width: 1100px; color: #b3aeb0; }
+    #form { display: none; margin-top: 40px; }
+    input, button { font: inherit; height: 76px; box-sizing: border-box; border: 0; border-radius: 12px; outline: none; vertical-align: top; }
+    input { width: 620px; padding: 0 26px; background: #1d1c21; color: #fff; }
+    button { margin-left: 16px; padding: 0 36px; background: #2b2930; color: #fff; }
+    input:focus { box-shadow: 0 0 0 5px #fff; }
+    button:focus { background: #fff; color: #08080b; }
   </style>
 </head>
 <body>
-  <p id="msg">Připojuji k FilmBoxu…</p>
+  <div id="box">
+    <img src="largeIcon.png" alt="">
+    <h1 id="title">Připojuji k FilmBoxu</h1>
+    <p id="msg"></p>
+    <div id="form">
+      <input id="addr" type="text" autocomplete="off" spellcheck="false" aria-label="Adresa serveru"><button id="save">Připojit</button><button id="reset">Výchozí adresa</button>
+    </div>
+  </div>
   <script>
-    // Home server address on the local network (change if the Pi gets a new IP).
-    var SERVER = 'http://192.168.0.186:3000/'
-    location.replace(SERVER + '?tv=1')
-    setTimeout(function () {
-      document.getElementById('msg').textContent = 'FilmBox server (' + SERVER + ') neodpovídá — je Raspberry Pi zapnuté?'
-    }, 8000)
+    // Home server address on the local network (can be changed on the TV when it doesn't answer).
+    var DEFAULT_SERVER = 'http://192.168.0.186:3000/'
+    var KEY = 'filmbox_server'
+    var server = DEFAULT_SERVER, tries = 0, timer = null, run = 0
+    try { server = localStorage.getItem(KEY) || DEFAULT_SERVER } catch (e) {}
+
+    function $(id) { return document.getElementById(id) }
+
+    // "192.168.0.50" / "192.168.0.50:3000" / "http://…" → "http://192.168.0.50:3000/", or null
+    function normalize(text) {
+      var m = /^\s*(https?:\/\/)?([a-z0-9.-]+)(:\d{1,5})?\/*\s*$/i.exec(text || '')
+      if (!m) return null
+      var scheme = (m[1] || 'http://').toLowerCase()
+      return scheme + m[2] + (m[3] || (scheme === 'https://' ? '' : ':3000')) + '/'
+    }
+
+    // An image answers across origins without any CORS setup.
+    function probe(id) {
+      var img = new Image(), done = false
+      function finish(ok) {
+        if (done || id !== run) return
+        done = true
+        clearTimeout(limit)
+        if (ok) { location.replace(server + '?tv=1'); return }
+        tries++
+        if (tries === 3) showForm()
+        timer = setTimeout(function () { probe(id) }, 2000)
+      }
+      var limit = setTimeout(function () { finish(false) }, 4000)
+      img.onload = function () { finish(true) }
+      img.onerror = function () { finish(false) }
+      img.src = server + 'icons/favicon-16.png?t=' + new Date().getTime()
+    }
+
+    function connect() {
+      clearTimeout(timer)
+      tries = 0
+      $('title').textContent = 'Připojuji k FilmBoxu'
+      $('msg').textContent = server
+      probe(++run)
+    }
+
+    function showForm() {
+      $('title').textContent = 'FilmBox server neodpovídá'
+      $('msg').textContent = 'Zkouším ' + server + ' dál. Zkontrolujte, že je Raspberry Pi zapnuté a televize na stejné síti, nebo zadejte jinou adresu.'
+      if ($('form').style.display === 'block') return
+      $('form').style.display = 'block'
+      $('addr').value = server.replace(/^http:\/\//, '').replace(/\/$/, '')
+      $('save').focus()                      // not the field: that would open the TV keyboard
+    }
+
+    function use(address) {
+      server = address
+      try { localStorage.setItem(KEY, server) } catch (e) {}
+      connect()
+    }
+    $('save').onclick = function () {
+      var a = normalize($('addr').value)
+      if (!a) { $('msg').textContent = 'Tohle není platná adresa. Příklad: 192.168.0.186:3000'; return }
+      use(a)
+    }
+    $('reset').onclick = function () {
+      $('addr').value = DEFAULT_SERVER.replace(/^http:\/\//, '').replace(/\/$/, '')
+      use(DEFAULT_SERVER)
+    }
+
+    document.onkeydown = function (e) {
+      if (e.keyCode === 461) {               // Back
+        e.preventDefault()
+        var sys = window.webOSSystem || window.PalmSystem
+        if (sys && sys.platformBack) sys.platformBack(); else window.close()
+        return
+      }
+      if ($('form').style.display !== 'block') return
+      var order = [$('addr'), $('save'), $('reset')], at = order.indexOf(document.activeElement)
+      if (e.keyCode === 13 && at === 0) { e.preventDefault(); $('save').onclick(); return }
+      var step = e.keyCode === 39 ? 1 : e.keyCode === 37 ? -1 : 0
+      if (!step) return
+      if (at === 0) {                        // inside the text the arrows move the caret
+        var caret = order[0].selectionStart
+        if (step < 0 || caret < order[0].value.length) return
+      }
+      var next = order[at < 0 ? 1 : at + step]
+      if (next) { e.preventDefault(); next.focus() }
+    }
+    connect()
   </script>
 </body>
 </html>

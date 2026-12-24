@@ -8,6 +8,7 @@ const MIN  = 60 * 1000;
 const HOUR = 60 * MIN;
 const DEFAULT_TTL = 5 * MIN;
 const MAX_ENTRIES = 3000;          // oldest entries are dropped beyond this
+const STALE_FOR   = 7 * 24 * HOUR; // an expired answer is kept this long as a fallback (see stale())
 
 // How long a TMDB answer stays fresh. Lists and search results change daily;
 // titles, credits, seasons, people, collections and genres hardly ever do.
@@ -21,12 +22,14 @@ function tmdbTtl(tmdbPath) {
 function createCache(file) {
     const entries = new Map();     // key → { data, ts, ttl }
     const fresh = (e, now) => e && now - e.ts < (e.ttl || DEFAULT_TTL);
+    // Only TMDB answers are worth showing late; source searches carry links that expire.
+    const usable = (key, e, now) => fresh(e, now) || (e && key.startsWith('tmdb:') && now - e.ts < STALE_FOR);
 
-    // Load whatever is still fresh from a previous run.
+    // Load whatever is still usable from a previous run.
     try {
         const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
         const now = Date.now();
-        for (const [key, e] of Object.entries(raw)) if (fresh(e, now)) entries.set(key, e);
+        for (const [key, e] of Object.entries(raw)) if (usable(key, e, now)) entries.set(key, e);
     } catch { /* no cache file yet — fine */ }
 
     let saveTimer = null;
@@ -38,7 +41,7 @@ function createCache(file) {
                 fs.mkdirSync(path.dirname(file), { recursive: true });
                 const now = Date.now();
                 const obj = {};
-                for (const [key, e] of entries) if (fresh(e, now)) obj[key] = e;
+                for (const [key, e] of entries) if (usable(key, e, now)) obj[key] = e;
                 const tmp = file + '.' + process.pid + '.tmp';
                 fs.writeFileSync(tmp, JSON.stringify(obj), 'utf8');
                 fs.renameSync(tmp, file);
@@ -50,9 +53,15 @@ function createCache(file) {
     return {
         get(key) {
             const e = entries.get(key);
-            if (fresh(e, Date.now())) return e.data;
-            entries.delete(key);
+            const now = Date.now();
+            if (fresh(e, now)) return e.data;
+            if (!usable(key, e, now)) entries.delete(key);
             return null;
+        },
+        // The last known answer even when expired — for when the origin can't be reached.
+        stale(key) {
+            const e = entries.get(key);
+            return usable(key, e, Date.now()) ? e.data : null;
         },
         set(key, data, ttl = DEFAULT_TTL) {
             entries.delete(key);       // re-insert so Map order stays oldest-first

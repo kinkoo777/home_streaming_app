@@ -3,7 +3,7 @@
    Dark only, FilmBox tokens. */
 
 :root {
-  --bg: #07070a;
+  --bg: #08080b;
   --surface: #15151c;
   --surface-2: #1e1e27;
   --surface-3: #2a2a35;
@@ -13,7 +13,7 @@
   --muted: #a1a1aa;
   --dim: #71717a;
   --glass: rgba(255,255,255,0.10);
-  --accent: #f43f5e;
+  --accent: #ff4d3d;
   --good: #22c55e;
   --warn: #fbbf24;
   --radius: 14px;
@@ -24,7 +24,7 @@ html, body { height: 100%; }
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: Inter, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: 'Sofia Sans', -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -50,7 +50,7 @@ button { cursor: pointer; border: none; background: none; }
 .btn-glass:hover { background: rgba(255,255,255,0.16); }
 .btn-ghost { color: var(--muted); border: 1px solid var(--line-2); }
 .btn-ghost:hover { color: var(--text); }
-.btn-danger { background: rgba(244,63,94,0.14); color: #fb7185; border: 1px solid rgba(244,63,94,0.35); }
+.btn-danger { background: rgba(255,77,61,0.14); color: #ff8a7a; border: 1px solid rgba(255,77,61,0.35); }
 .btn:disabled { opacity: 0.45; pointer-events: none; }
 .btn:focus-visible, .ctrl:focus-visible, .tabs button:focus-visible, .react-bar button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .field {
@@ -67,7 +67,7 @@ button { cursor: pointer; border: none; background: none; }
   position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow-y: auto;
   display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
   padding: 24px 16px;
-  background: radial-gradient(ellipse at top, rgba(244,63,94,0.18), transparent 60%), var(--bg);
+  background: radial-gradient(ellipse at top, rgba(255,77,61,0.18), transparent 60%), var(--bg);
 }
 .join-card {
   display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
@@ -80,7 +80,7 @@ button { cursor: pointer; border: none; background: none; }
 .join-form { display: -webkit-flex; display: flex; margin-top: 20px; }
 .join-form .field { -webkit-flex: 1; flex: 1; margin-right: 10px; }
 .join-form .btn { height: 44px; }
-.join-error { color: #fb7185; margin-top: 12px; font-size: 14px; }
+.join-error { color: #ff8a7a; margin-top: 12px; font-size: 14px; }
 .join-error:empty { display: none; }
 #ended .btn { margin-top: 18px; }
 
@@ -225,7 +225,7 @@ button { cursor: pointer; border: none; background: none; }
 .who .role { margin-left: 0; }
 .role-select { height: 30px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line-2); padding: 0 6px; font-size: 12px; margin-left: 6px; }
 .kick { width: 32px; height: 30px; border-radius: 8px; color: var(--muted); margin-left: 4px; }
-.kick:hover { color: #fb7185; background: rgba(244,63,94,0.12); }
+.kick:hover { color: #ff8a7a; background: rgba(255,77,61,0.12); }
 
 .toggle { display: -webkit-flex; display: flex; -webkit-align-items: flex-start; align-items: flex-start; padding: 6px 0 12px; cursor: pointer; font-size: 14px; }
 .toggle input { margin: 3px 10px 0 0; width: 18px; height: 18px; accent-color: var(--accent); }
@@ -288,7 +288,7 @@ button { cursor: pointer; border: none; background: none; }
 /* ═════════════ Choosing a film together ═════════════ */
 
 /* No film yet: the poll fills the stage */
-.lobby { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 7; overflow-y: auto; background: radial-gradient(ellipse at top, rgba(244,63,94,0.16), transparent 60%), var(--bg); padding: 26px 20px 40px; }
+.lobby { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 7; overflow-y: auto; background: radial-gradient(ellipse at top, rgba(255,77,61,0.16), transparent 60%), var(--bg); padding: 26px 20px 40px; }
 .poll-big { max-width: 720px; margin: 0 auto; }
 .poll-big .poll-head h3 { font-size: 28px; font-weight: 800; }
 .poll-head h3 { font-size: 17px; font-weight: 700; }
@@ -299,7 +299,7 @@ button { cursor: pointer; border: none; background: none; }
 .poll-status { font-size: 14px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; }
 .poll-status:empty { display: none; }
 .poll-status.finding { background: rgba(255,255,255,0.06); color: var(--text); }
-.poll-status.error { background: rgba(244,63,94,0.12); color: #fda4af; }
+.poll-status.error { background: rgba(255,77,61,0.12); color: #ffb3a8; }
 .poll-status i { margin-right: 6px; }
 .spin { display: inline-block; animation: spin 0.9s linear infinite; }
 
@@ -328,7 +328,7 @@ button { cursor: pointer; border: none; background: none; }
   display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
   padding: 10px; margin-bottom: 8px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line);
 }
-.poll-item.leader { border-color: rgba(244,63,94,0.55); }
+.poll-item.leader { border-color: rgba(255,77,61,0.55); }
 .poll-item img, .pi-noposter { width: 46px; height: 69px; border-radius: 8px; object-fit: cover; margin-right: 12px; -webkit-flex-shrink: 0; flex-shrink: 0; background: var(--surface-3); }
 .pi-text { -webkit-flex: 1; flex: 1; min-width: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
 .pi-text b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -346,7 +346,7 @@ button { cursor: pointer; border: none; background: none; }
 .pi-play { background: var(--text); color: #111; }
 .pi-play:disabled { opacity: 0.4; }
 .pi-remove { color: var(--dim); }
-.pi-remove:hover { color: #fb7185; background: rgba(244,63,94,0.12); }
+.pi-remove:hover { color: #ff8a7a; background: rgba(255,77,61,0.12); }
 .poll-empty { color: var(--muted); font-size: 14px; padding: 18px 2px; text-align: center; }
 .poll-foot { margin-top: 6px; }
 .poll-winner { width: 100%; height: 46px; }

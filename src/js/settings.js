@@ -9,11 +9,22 @@
   }
 
   // Persist partial changes via PUT, refresh cached profile + navbar + applied settings.
-  async function saveProfile(changes) {
+  // One at a time: quick clicks (moving a row up three places) must not overtake each other.
+  let _saving = Promise.resolve(), _waiting = 0
+  function saveProfile(changes) {
+    _waiting++
+    const run = _saving.then(() => saveNow(changes))
+    _saving = run.catch(() => {})
+    return run
+  }
+  window.saveProfileSettings = settings => saveProfile({ settings })
+  async function saveNow(changes) {
     const active = getActiveProfile()
-    if (!active) throw new Error('Žádný aktivní profil')
-    const updated = await apiFetch(`/api/profiles/${active.id}`, jsonBody('PUT', changes))
+    if (!active) { _waiting--; throw new Error('Žádný aktivní profil') }
+    let updated
+    try { updated = await apiFetch(`/api/profiles/${active.id}`, jsonBody('PUT', changes)) } finally { _waiting-- }
     setActive(updated)
+    if (_waiting) return updated             // a newer choice is already on screen
     window.updateNavbarProfile(updated)
     window.applyProfileSettings(updated)
     return updated
@@ -56,7 +67,7 @@
       btn.classList.toggle('active', btn.dataset.theme === theme))
   }
   // Playback preference groups: one active button per [data-setting] group.
-  const CHOICE_DEFAULTS = { audioPref: 'dub', qualityPref: '1080', subLang: 'device' }
+  const CHOICE_DEFAULTS = { audioPref: 'dub', qualityPref: '1080', subLang: 'device', accent: 'filmbox', cardSize: 'medium', textSize: 'normal', glow: 'normal' }
   function syncChoices(settings) {
     document.querySelectorAll('.settings-choice').forEach(group => {
       const key = group.dataset.setting
@@ -92,9 +103,106 @@
     $('settings-ntfy-status').textContent = s.ntfyTopic ? '· zapnuto' : '· vypnuto'
     syncParentPin()
     syncChoices(s)
-    modal.querySelector('.overlay-card').scrollTop = 0
+    renderPreview()
+    renderRows(s)
+    renderSites()
+    showPanel(_panel)
+    if (window.renderServices) window.renderServices()
+    if (window.renderLibraryStatus) window.renderLibraryStatus()
     openModal(modal, closeSettings)
+    if (document.body.classList.contains('kbd')) setTimeout(() => modal.querySelector('.settings-tab.active').focus(), 90)
   }
+
+  // ── Categories ──
+  let _panel = 'profil'
+  function showPanel(name) {
+    _panel = name
+    modal.querySelectorAll('.settings-tab').forEach(b => {
+      b.classList.toggle('active', b.dataset.panel === name)
+      b.setAttribute('aria-selected', String(b.dataset.panel === name))
+    })
+    modal.querySelectorAll('.settings-panel').forEach(p => { p.hidden = p.id !== 'panel-' + name })
+    modal.querySelector('.settings-main').scrollTop = 0
+    if (window.innerWidth <= 820) modal.scrollTop = 0
+  }
+  window.openSettingsPanel = name => { openSettings(); showPanel(name) }
+  modal.querySelector('.settings-tabs').addEventListener('click', e => {
+    const b = e.target.closest('[data-panel]')
+    if (b) showPanel(b.dataset.panel)
+  })
+
+  // ── Look ──
+  const current = () => (getActiveProfile() || {}).settings || {}
+  $('settings-accent').innerHTML = Object.keys(FilmBoxLook.ACCENTS).map(k => {
+    const a = FilmBoxLook.ACCENTS[k], names = { filmbox: 'FilmBox', ruby: 'Rubínová', gold: 'Zlatá', green: 'Zelená', teal: 'Tyrkysová', blue: 'Modrá', violet: 'Fialová', pink: 'Růžová' }
+    return `<button class="swatch" data-value="${k}" title="${names[k]}" aria-label="${names[k]}" style="background:linear-gradient(135deg,${a[0]},${a[1]})"><i class="bi bi-check-lg"></i></button>`
+  }).join('')
+  // The small home page beside the controls, with what is on the real one.
+  function renderPreview() {
+    const list = Array.prototype.slice.call(document.querySelectorAll('#popular-movies .movie-card:not(.skeleton-card)'), 0, 5)
+      .map(c => ({ title: (c.querySelector('h4') || {}).textContent || '', img: (c.querySelector('img') || {}).src }))
+    const hero = document.querySelector('.hero-img.active')
+    const bg = src => src ? ` style="background-image:url('${escapeHtml(src)}')"` : ''
+    $('look-preview').innerHTML = '<div class="look-light"></div>' +
+      `<div class="look-hero"${bg(hero && hero.src)}><div><b>${escapeHtml(document.getElementById('hero-title').textContent.slice(0, 28))}</b><span>Přehrát</span></div></div>` +
+      `<div class="look-row"><h5>Pokračovat ve sledování</h5><div class="look-cards">${(list.length ? list : [{}, {}, {}, {}]).map(m =>
+        `<div class="look-card"><div${bg(m.img)}></div><p>${escapeHtml(m.title || '')}</p></div>`).join('')}</div></div>`
+  }
+
+  function renderRows(s) {
+    const hidden = s.rowsHidden || [], rows = FilmBoxLook.orderedRows(s)
+    $('settings-rows').innerHTML = rows.map((r, i) => {
+      const off = hidden.indexOf(r.id) >= 0 && !r.keep
+      const btn = (act, icon, label, dis) => `<button class="icon-btn" data-row="${r.id}" data-act="${act}" aria-label="${label}: ${r.label}" title="${label}"${dis ? ' disabled' : ''}><i class="bi ${icon}"></i></button>`
+      return `<div class="row-editor-item${off ? ' off' : ''}"><span>${r.label}</span>` +
+        (r.keep ? '' : btn('hide', off ? 'bi-eye-slash' : 'bi-eye', off ? 'Zobrazit' : 'Skrýt')) +
+        btn('up', 'bi-chevron-up', 'Nahoru', !i) + btn('down', 'bi-chevron-down', 'Dolů', i === rows.length - 1) + '</div>'
+    }).join('')
+  }
+  let _rowsNow = null                          // what the editor shows, ahead of the saves
+  async function saveRows(change) {
+    const before = current()
+    const next = _rowsNow = Object.assign({}, _rowsNow || before, change)
+    renderRows(next)
+    window.applyAppearance(Object.assign({}, before, { rowOrder: next.rowOrder, rowsHidden: next.rowsHidden }))
+    try { await saveProfile({ settings: change }) }
+    catch (err) { showToast('Chyba: ' + err.message); renderRows(current()); window.applyAppearance(current()) }
+    if (_rowsNow === next) _rowsNow = null
+  }
+  $('settings-rows').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]')
+    if (!b) return
+    const s = _rowsNow || current(), id = b.dataset.row, act = b.dataset.act
+    if (act === 'hide') {
+      const hidden = s.rowsHidden || []
+      saveRows({ rowsHidden: hidden.indexOf(id) >= 0 ? hidden.filter(x => x !== id) : hidden.concat(id) })
+    } else {
+      const order = FilmBoxLook.orderedRows(s).map(r => r.id), i = order.indexOf(id), to = i + (act === 'up' ? -1 : 1)
+      if (to < 0 || to >= order.length) return
+      order.splice(i, 1)
+      order.splice(to, 0, id)
+      saveRows({ rowOrder: order })
+    }
+    const again = $('settings-rows').querySelector(`[data-row="${id}"][data-act="${act}"]:not([disabled])`) || $('settings-rows').querySelector(`[data-row="${id}"]:not([disabled])`)
+    if (again) again.focus()
+  })
+  $('settings-rows-reset').addEventListener('click', () => saveRows({ rowOrder: [], rowsHidden: [] }))
+
+  // ── Sites searched for videos (same choice as in the source picker) ──
+  function renderSites() {
+    const on = loadSites()
+    $('settings-sites').innerHTML = SOURCE_KEYS.map(k =>
+      `<button class="chip${on.indexOf(k) >= 0 ? ' active' : ''}" data-site="${k}" aria-pressed="${on.indexOf(k) >= 0}">${SOURCE_NAMES[k]}</button>`).join('')
+  }
+  $('settings-sites').addEventListener('click', e => {
+    const b = e.target.closest('[data-site]')
+    if (!b) return
+    const on = loadSites(), k = b.dataset.site
+    if (on.length === 1 && on[0] === k) { showToast('Aspoň jeden zdroj musí zůstat zapnutý'); return }
+    setSites(on.indexOf(k) >= 0 ? on.filter(x => x !== k) : on.concat(k))
+    renderSites()
+    $('settings-sites').querySelector(`[data-site="${k}"]`).focus()
+  })
   window.openSettings = openSettings
 
   function closeSettings() { closeModal(modal) }
@@ -329,10 +437,11 @@
       if (!btn) return
       const change = {}
       change[group.dataset.setting] = btn.dataset.value
-      const before = (getActiveProfile() || {}).settings || {}
+      const before = current()
       syncChoices(Object.assign({}, before, change))
+      window.applyAppearance(Object.assign({}, before, change))
       try { await saveProfile({ settings: change }) }
-      catch (err) { syncChoices(before); showToast('Chyba: ' + err.message) }
+      catch (err) { syncChoices(before); window.applyAppearance(before); showToast('Chyba: ' + err.message) }
     })
   })
 

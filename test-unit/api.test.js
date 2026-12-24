@@ -59,6 +59,28 @@ test('progress: page-close beacon (POST text/plain) is saved', async () => {
     assert.strictEqual(all['157336'].seconds, 754.2);
 });
 
+test('progress: a position kept offline never replaces a newer one or a removed entry', async () => {
+    const id = await newProfile('Offline');
+    const url = `/api/profiles/${id}/progress/157336`;
+    const get = async () => (await (await fetch(`${base}/api/profiles/${id}/progress`)).json())['157336'];
+    await json('PUT', url, { ...entry, seconds: 900 });
+    const late = await (await json('PUT', url, { ...entry, seconds: 300, age: 60000 })).json();
+    assert.strictEqual(late.stale, true);
+    assert.strictEqual((await get()).seconds, 900);
+    await fetch(base + url, { method: 'DELETE' });
+    await json('PUT', url, { ...entry, seconds: 300, age: 60000 });
+    assert.strictEqual(await get(), undefined, 'removed stays removed');
+    await json('PUT', url, { ...entry, seconds: 40 });
+    assert.strictEqual((await get()).seconds, 40, 'watching again saves again');
+});
+
+test('progress: a video TMDB does not know has its own key', async () => {
+    const id = await newProfile('Bez TMDB');
+    assert.strictEqual((await json('PUT', `/api/profiles/${id}/progress/${encodeURIComponent('u:0123456789abcdef')}`, { seconds: 500, duration: 5000, title: 'Rodinné video' })).status, 200);
+    const all = await (await fetch(`${base}/api/profiles/${id}/progress`)).json();
+    assert.strictEqual(all['u:0123456789abcdef'].title, 'Rodinné video');
+});
+
 test('progress: bad keys and bodies are refused', async () => {
     const id = await newProfile('Bad');
     assert.strictEqual((await json('PUT', `/api/profiles/${id}/progress/..%2Fprofiles`, entry)).status, 400);

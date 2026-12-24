@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
-
 /* ═════════════════════════════════════════════════════════════
    FilmBox design tokens + base
    Compatibility target: LG webOS 5+ (Chromium 68). That means:
@@ -9,7 +7,7 @@
    ═════════════════════════════════════════════════════════════ */
 
 :root {
-  --bg:        #07070a;
+  --bg:        #08080b;
   --bg-2:      #0d0d12;
   --surface:   #15151c;
   --surface-2: #1e1e27;
@@ -22,18 +20,22 @@
   --glass:     rgba(255,255,255,0.10);
   --glass-2:   rgba(255,255,255,0.18);
 
-  --accent:    #f43f5e;
-  --accent-2:  #f97316;
-  --accent-grad: linear-gradient(135deg, #f43f5e 0%, #f97316 100%);
+  --accent:    #ff4d3d;
+  --accent-2:  #ff8a1f;
+  --accent-rgb: 255,77,61;
+  --accent-grad: linear-gradient(135deg, #ff4d3d 0%, #ff8a1f 100%);   /* all of these: src/js/appearance.js */
   --good:      #22c55e;
   --warn:      #fbbf24;
+
+  --display:   'Sofia Sans Extra Condensed', 'Sofia Sans', Impact, sans-serif;   /* film titles, big numerals */
 
   --radius-sm: 10px;
   --radius:    14px;
   --radius-lg: 22px;
   --gutter:    4vw;
   --nav-h:     72px;
-  --card-w:    176px;
+  --card-base: 176px;
+  --card-w:    calc(var(--card-base) * var(--card-scale, 1));
 
   --shadow:    0 18px 50px rgba(0,0,0,0.45);
   --shadow-lg: 0 30px 80px rgba(0,0,0,0.6);
@@ -63,7 +65,7 @@ body:not(.dark) {
 html { -webkit-text-size-adjust: 100%; }
 
 body {
-  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Sofia Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   background: var(--bg);
   color: var(--text);
   overflow-x: hidden;
@@ -78,29 +80,30 @@ a { color: inherit; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: none; }
 
-.hidden { display: none !important; }
+.hidden, [hidden] { display: none !important; }
 
 body.modal-open { position: fixed; left: 0; right: 0; overflow: hidden; }
 
-::selection { background: rgba(244,63,94,0.35); }
+::selection { background: rgba(var(--accent-rgb),0.35); }
 
 /* Scrollbars */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 999px; border: 2px solid var(--bg); }
 
-/* ── Ambient glow behind everything, tinted by the hero slide ── */
+/* ── Page light: a tiny canvas stretched over the window (ambient.js) ── */
 .ambient {
   position: fixed;
-  top: -20vh; left: -10vw; right: -10vw;
-  height: 90vh;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
   pointer-events: none;
   z-index: -1;
-  opacity: 0.55;
-  background: radial-gradient(60% 60% at 30% 30%, var(--ambient, rgba(244,63,94,0.25)), transparent 70%);
-  transition: background 1.2s ease;
+  opacity: 0;
+  transition: opacity 1.2s ease;
 }
-body:not(.dark) .ambient { opacity: 0.35; }
+.ambient.on { opacity: calc(0.5 * var(--glow, 1)); }
+body:not(.dark) .ambient.on { opacity: calc(0.1 * var(--glow, 1)); }
+.row-off { display: none !important; }
 
 /* ═════════════ Buttons ═════════════ */
 
@@ -114,10 +117,9 @@ body:not(.dark) .ambient { opacity: 0.35; }
   height: 44px;
   padding: 0 20px;
   border-radius: 12px;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   white-space: nowrap;
-  letter-spacing: 0.01em;
   transition: transform 0.25s var(--spring), background-color 0.2s ease, box-shadow 0.25s ease, color 0.2s ease, border-color 0.2s ease;
   position: relative;
   -webkit-user-select: none;
@@ -145,8 +147,8 @@ body:not(.dark) .btn-primary { background: #111114; color: #fff; box-shadow: 0 8
 .hero .btn-primary, .detail-actions .btn-primary,
 body:not(.dark) .hero .btn-primary, body:not(.dark) .detail-actions .btn-primary { background: #fff; color: #0a0a0c; box-shadow: 0 8px 24px rgba(0,0,0,0.25); }
 
-.btn-accent { background: var(--accent-grad); color: #fff; box-shadow: 0 10px 30px rgba(244,63,94,0.35); }
-.btn-accent:hover { transform: translateY(-2px) scale(1.03); box-shadow: 0 14px 36px rgba(244,63,94,0.5); }
+.btn-accent { background: var(--accent-grad); color: #fff; box-shadow: 0 10px 30px rgba(var(--accent-rgb),0.35); }
+.btn-accent:hover { transform: translateY(-2px) scale(1.03); box-shadow: 0 14px 36px rgba(var(--accent-rgb),0.5); }
 
 .btn-glass {
   background: rgba(255,255,255,0.14);
@@ -201,7 +203,7 @@ body:not(.dark) .hero .btn-primary, body:not(.dark) .detail-actions .btn-primary
 }
 .field::-webkit-input-placeholder { color: var(--dim); }
 .field::placeholder { color: var(--dim); }
-.field:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(244,63,94,0.18); }
+.field:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(var(--accent-rgb),0.18); }
 .field-sm { height: 36px; font-size: 13px; padding: 0 12px; border-radius: 10px; }
 
 /* ═════════════ Segmented control / chips ═════════════ */
@@ -335,9 +337,20 @@ body.kbd:not(.dark) a:focus,
 body.kbd:not(.dark) [tabindex]:focus { box-shadow: 0 0 0 3px #111; }
 /* Components that ring a rounded inner part instead of their square box. */
 body.kbd .movie-card:focus, body.kbd .profile-card:focus, body.kbd .cast-item:focus { box-shadow: none; }
-body.kbd .profile-card:focus .profile-avatar { box-shadow: 0 0 0 4px #fff, 0 0 0 10px rgba(244,63,94,0.45); }
+body.kbd .profile-card:focus .profile-avatar { border-color: transparent; box-shadow: 0 0 0 5px #fff; }
 body.kbd .cast-item:focus img { box-shadow: 0 0 0 3px #fff; }
-body.kbd .btn:focus, body.kbd .icon-btn:focus { transform: scale(1.06); }
+/* White controls need a dark gap before the ring, or nothing seems to change. */
+body.kbd .btn-primary:focus, body.kbd .chip.active:focus, body.kbd .genre-chip.active:focus, body.kbd .wl-tab.active:focus,
+body.tv.kbd .btn-primary:focus, body.tv.kbd .chip.active:focus, body.tv.kbd .genre-chip.active:focus, body.tv.kbd .wl-tab.active:focus { box-shadow: 0 0 0 4px #08080b, 0 0 0 8px #fff; }
+body.kbd:not(.dark) .sheet .btn-primary:focus, body.kbd:not(.dark) .overlay-card .btn-primary:focus { box-shadow: 0 0 0 3px #fff, 0 0 0 6px #111; }
+
+/* Server unreachable (utils.js) */
+.net-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 6500;
+  display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
+  padding: 14px 20px; background: #fbbf24; color: #1a1300; font-size: 16px; font-weight: 700;
+}
+.net-bar i { margin-right: 12px; font-size: 20px; }
 
 /* Reveal-on-scroll */
 .reveal { opacity: 0; -webkit-transform: translateY(24px); transform: translateY(24px); transition: opacity 0.7s var(--ease), transform 0.7s var(--ease); }

@@ -143,12 +143,21 @@
     if (el.closest('.navbar')) return
     if (el.closest('.hero')) { window.scrollTo({ top: 0, behavior: 'smooth' }); return }
     const r = el.getBoundingClientRect()
-    const navH = 90
+    const bar = document.getElementById('navbar')
+    const navH = (bar ? bar.offsetHeight : 80) + 10
     const target = window.pageYOffset + r.top - Math.max(navH, (window.innerHeight - r.height) / 2)
     if (r.top < navH + 10 || r.bottom > window.innerHeight - 20 || el.closest('.row-track')) {
       window.scrollTo({ top: Math.max(0, target), behavior: 'smooth' })
     }
+    // A row that loads above meanwhile can push the focus off screen or stop the scroll.
+    clearTimeout(revealTimer)
+    revealTimer = setTimeout(() => {
+      if (document.activeElement !== el || document.body.classList.contains('modal-open')) return
+      const b = el.getBoundingClientRect()
+      if (b.top < navH || b.bottom > window.innerHeight) window.scrollTo(0, Math.max(0, window.pageYOffset + b.top - Math.max(navH, (window.innerHeight - b.height) / 2)))
+    }, 400)
   }
+  let revealTimer = null
 
   function firstTarget(root) {
     if (root === document.body) {
@@ -183,6 +192,11 @@
       if (cards.length) list = cards
     }
 
+    // Screens in two parts (settings, TV search): Up/Down stay in the part you are in.
+    const side = root.querySelector('[data-nav-side]'), main = root.querySelector('[data-nav-main]')
+    const part = side && main ? (side.contains(cur) ? side : main.contains(cur) ? main : null) : null
+    if (part && (dir === 'up' || dir === 'down')) list = list.filter(el => part.contains(el))
+
     let best = null
     let bestScore = Infinity
     for (let i = 0; i < list.length; i++) {
@@ -206,6 +220,9 @@
       const score = primary + orth * 2.2
       if (score < bestScore) { bestScore = score; best = el }
     }
+    // …and Left/Right cross between them even when nothing lies on the same line.
+    if (part === side && side && dir === 'right' && !best) best = candidates(main, cur)[0] || null
+    if (part === main && main && dir === 'left' && (!best || side.contains(best))) best = side.querySelector('.active') || candidates(side, cur)[0] || null
     // Coming back into a row (Up/Down) → the card you were on last time.
     if (best && (dir === 'up' || dir === 'down')) {
       const track = best.closest('.row-track')
@@ -253,6 +270,13 @@
       return
     }
 
+    // OK on a checkbox: browsers only toggle those with the space bar, which a remote doesn't have.
+    if (code === 13 && target && target.tagName === 'INPUT' && target.type === 'checkbox') {
+      e.preventDefault()
+      target.click()
+      return
+    }
+
     // OK / Enter on a non-native control (cards, cast, episodes) → click it.
     if (code === 13 && target && target !== document.body && target.hasAttribute('tabindex') &&
         target.tagName !== 'BUTTON' && target.tagName !== 'A' && target.tagName !== 'INPUT') {
@@ -266,6 +290,7 @@
       (code === 8 && !isTextInput(target))
     if (isBack) {
       if (typeof closeTopModal === 'function' && closeTopModal()) { e.preventDefault(); return }
+      if (typeof window.closeProfileChooser === 'function' && window.closeProfileChooser()) { e.preventDefault(); return }
       if (typeof window.closeSearchUI === 'function' && window.closeSearchUI()) { e.preventDefault(); return }
       // On the main page: Back returns to the top instead of leaving the app.
       if (code !== 27 && window.pageYOffset > 100) {
@@ -273,13 +298,33 @@
         const t = firstTarget(document.body)
         window.scrollTo({ top: 0, behavior: 'smooth' })
         if (t) try { t.focus({ preventScroll: true }) } catch (err) { t.focus() }
+        return
+      }
+      // At the top already: offer to leave (installed TV app only — a browser has its own Back).
+      if (code !== 27 && tvSystem()) {
+        e.preventDefault()
+        askExit()
       }
     }
   })
 
+  // The webOS system bridge, present only inside an installed app.
+  function tvSystem() { return window.webOSSystem || window.PalmSystem || null }
+  function askExit() {
+    confirmDialog('Ukončit FilmBox?', 'Ukončit').then(yes => {
+      if (!yes) return
+      const sys = tvSystem()
+      try {
+        if (sys && typeof sys.platformBack === 'function') sys.platformBack()
+        else window.close()
+      } catch (e) { window.close() }
+    })
+  }
+
   // ── Colour buttons (webOS / Tizen remotes): quick actions on the main page ──
   const COLOR_KEYS = {
     403: () => {                                   // red → search
+      if (window.openTvSearch) { window.openTvSearch(); return }
       const input = document.getElementById('search-input')
       const btn = document.getElementById('search-mobile-btn')
       if (btn && getComputedStyle(btn).display !== 'none') document.getElementById('search-wrapper').classList.add('mobile-open')
@@ -307,7 +352,20 @@
     action()
   })
 
+  // ── Clock in the navbar (the TV app covers the TV's own) ──
+  function addClock() {
+    const el = document.getElementById('tv-clock')
+    if (!el || el._timer) return
+    const tick = () => {
+      const d = new Date()
+      el.textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0')
+      el._timer = setTimeout(tick, 60000 - (d.getSeconds() * 1000 + d.getMilliseconds()) + 50)
+    }
+    tick()
+  }
+
   function addHints() {
+    addClock()
     if (document.querySelector('.tv-hints')) return
     const hints = document.createElement('div')
     hints.className = 'tv-hints'
@@ -317,6 +375,14 @@
       '<span><i class="key red"></i>Hledat</span><span><i class="key green"></i>Můj seznam</span>' +
       '<span><i class="key yellow"></i>Nastavení</span><span><i class="key blue"></i>Profil</span>'
     document.body.appendChild(hints)
+    // A reminder for the first moments only: it mustn't lie over the posters.
+    const away = () => hints.classList.add('away')
+    setTimeout(away, 12000)
+    window.addEventListener('scroll', function gone() {
+      if (window.pageYOffset < 60 || document.body.classList.contains('modal-open')) return
+      window.removeEventListener('scroll', gone)
+      away()
+    }, { passive: true })
   }
   if (IS_TV) addHints()
 
